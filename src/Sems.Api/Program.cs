@@ -66,6 +66,14 @@ builder.Services.AddControllers()
         // [JsonPropertyName] en cada recurso. El resto va en camelCase.
         options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
         options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
+
+        // Toda fecha del cuerpo entra como instante en UTC. Sin esto, una hora
+        // con desplazamiento o sin zona llega a Npgsql con el Kind equivocado y
+        // la peticion acaba en 500.
+        options.JsonSerializerOptions.Converters.Add(
+            new Sems.Api.Shared.Http.UtcDateTimeConverter());
+        options.JsonSerializerOptions.Converters.Add(
+            new Sems.Api.Shared.Http.UtcNullableDateTimeConverter());
     });
 
 // --------------------------------------------------------------- persistencia
