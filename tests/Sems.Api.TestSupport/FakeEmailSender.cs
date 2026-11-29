@@ -26,6 +26,44 @@ public sealed class FakeEmailSender : IEmailSender
         .Where(e => string.Equals(e.Subject, subject, StringComparison.Ordinal))
         .ToList();
 
+    /// <summary>
+    /// Espera a que llegue un correo a ese destinatario con ese asunto.
+    /// </summary>
+    /// <remarks>
+    /// <para>El envio ya no ocurre dentro de la peticion: la peticion encola y
+    /// un trabajador en segundo plano envia. Comprobar justo despues de la
+    /// llamada HTTP mediria una carrera, no el comportamiento.</para>
+    ///
+    /// <para>Devuelve lo que haya cuando se cumple la condicion o cuando se
+    /// agota el plazo, de modo que la asercion de quien llama sigue siendo la
+    /// que falla, con su propio mensaje, y no un tiempo de espera a secas.</para>
+    /// </remarks>
+    public async Task<IReadOnlyList<SentEmail>> WaitForAsync(string recipient, string subject,
+        int minimum = 1, int timeoutMs = 5000)
+    {
+        var limite = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (DateTime.UtcNow < limite)
+        {
+            var encontrados = SentTo(recipient, subject);
+            if (encontrados.Count >= minimum)
+            {
+                return encontrados;
+            }
+            await Task.Delay(25);
+        }
+        return SentTo(recipient, subject);
+    }
+
+    /// <summary>
+    /// Da tiempo a que salga cualquier correo pendiente, para poder afirmar que
+    /// no habia ninguno.
+    /// </summary>
+    /// <remarks>
+    /// Afirmar que la cola esta vacia sin esperar no demuestra nada: estaria
+    /// vacia tambien si el correo fuera a salir un instante despues.
+    /// </remarks>
+    public Task SettleAsync(int ms = 1200) => Task.Delay(ms);
+
     public Task SendAsync(string to, string subject, string body, CancellationToken ct = default)
     {
         _sent.Enqueue(new SentEmail(to, subject, body));

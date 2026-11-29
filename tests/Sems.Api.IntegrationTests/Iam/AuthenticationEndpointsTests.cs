@@ -136,8 +136,10 @@ public class AuthenticationEndpointsTests : IClassFixture<SemsApiFactory>
         Assert.Equal(await forExisting.Content.ReadAsStringAsync(),
             await forUnknown.Content.ReadAsStringAsync());
 
-        var resetEmail = Assert.Single(_factory.Emails.SentTo(existing, ResetSubject));
+        var resetEmail = Assert.Single(
+            await _factory.Emails.WaitForAsync(existing, ResetSubject));
         Assert.Contains("/reset-password?token=", resetEmail.Body);
+        await _factory.Emails.SettleAsync();
         Assert.Empty(_factory.Emails.SentTo(unknown));
     }
 

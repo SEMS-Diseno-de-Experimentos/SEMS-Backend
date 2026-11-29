@@ -84,11 +84,15 @@ public sealed class AuthenticationSteps
     }
 
     [Then(@"a reset link is sent only to ""(.*)""")]
-    public void ThenAResetLinkIsSentOnlyTo(string email)
+    public async Task ThenAResetLinkIsSentOnlyTo(string email)
     {
-        var link = Assert.Single(_world.Factory.Emails.SentTo(email, ResetSubject));
+        var link = Assert.Single(
+            await _world.Factory.Emails.WaitForAsync(email, ResetSubject));
         Assert.Contains("/reset-password?token=", link.Body);
 
+        // El margen se espera una vez: ya se agoto al recibir el correo de
+        // arriba, y lo que queda por demostrar es que a los demas no llego nada.
+        await _world.Factory.Emails.SettleAsync();
         foreach (var other in _recoveries.Select(r => r.Email).Where(e => e != email))
         {
             Assert.Empty(_world.Factory.Emails.SentTo(other));

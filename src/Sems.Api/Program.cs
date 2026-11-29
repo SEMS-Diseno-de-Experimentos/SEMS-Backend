@@ -171,6 +171,11 @@ builder.Services.AddScoped<INotificationPreferenceRepository, NotificationPrefer
 builder.Services.AddScoped<INotificationLogRepository, NotificationLogRepository>();
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<NotificationService>();
+// El envio sale de la peticion que lo origina: reintentarlo tres veces con
+// esperas de 2 y 4 segundos esta bien, pero no mientras alguien espera su
+// respuesta.
+builder.Services.AddSingleton<Sems.Api.Modules.Alerts.Application.OutgoingEmailQueue>();
+builder.Services.AddHostedService<Sems.Api.Modules.Alerts.Application.OutgoingEmailWorker>();
 builder.Services.AddScoped<AlertCommandService>();
 builder.Services.AddScoped<AlertQueryService>();
 

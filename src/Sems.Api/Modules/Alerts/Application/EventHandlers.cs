@@ -14,17 +14,18 @@ namespace Sems.Api.Modules.Alerts.Application;
 /// </summary>
 public sealed class UserRegisteredHandler : IDomainEventHandler<DomainEvents.UserRegistered>
 {
-    private readonly NotificationService _notifications;
+    private readonly OutgoingEmailQueue _correos;
     private readonly string _appBaseUrl;
 
-    public UserRegisteredHandler(NotificationService notifications, IConfiguration configuration)
+    public UserRegisteredHandler(OutgoingEmailQueue correos, IConfiguration configuration)
     {
-        _notifications = notifications;
+        _correos = correos;
         _appBaseUrl = AppUrl.From(configuration);
     }
 
-    public Task HandleAsync(DomainEvents.UserRegistered e, CancellationToken ct = default) =>
-        _notifications.SendEmailAsync(null, e.EmailAddress, "Welcome to SEMS",
+    public Task HandleAsync(DomainEvents.UserRegistered e, CancellationToken ct = default)
+    {
+        _correos.Encolar(new OutgoingEmail(null, e.EmailAddress, "Welcome to SEMS",
             $"""
              Hello,
 
@@ -34,7 +35,9 @@ public sealed class UserRegisteredHandler : IDomainEventHandler<DomainEvents.Use
              Sign in here: {_appBaseUrl}
 
              The SEMS team
-             """, ct);
+             """));
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>
@@ -47,18 +50,19 @@ public sealed class UserRegisteredHandler : IDomainEventHandler<DomainEvents.Use
 public sealed class VerificationRequestedHandler
     : IDomainEventHandler<DomainEvents.VerificationRequested>
 {
-    private readonly NotificationService _notifications;
+    private readonly OutgoingEmailQueue _correos;
     private readonly string _appBaseUrl;
 
-    public VerificationRequestedHandler(NotificationService notifications,
+    public VerificationRequestedHandler(OutgoingEmailQueue correos,
         IConfiguration configuration)
     {
-        _notifications = notifications;
+        _correos = correos;
         _appBaseUrl = AppUrl.From(configuration);
     }
 
-    public Task HandleAsync(DomainEvents.VerificationRequested e, CancellationToken ct = default) =>
-        _notifications.SendEmailAsync(null, e.EmailAddress, "Verify your SEMS account",
+    public Task HandleAsync(DomainEvents.VerificationRequested e, CancellationToken ct = default)
+    {
+        _correos.Encolar(new OutgoingEmail(null, e.EmailAddress, "Verify your SEMS account",
             $"""
              Hello,
 
@@ -69,24 +73,27 @@ public sealed class VerificationRequestedHandler
              Or open this link directly: {_appBaseUrl}/verify?token={e.Token}
 
              If this wasn't you, please ignore this message.
-             """, ct);
+             """));
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class PasswordResetRequestedHandler
     : IDomainEventHandler<DomainEvents.PasswordResetRequested>
 {
-    private readonly NotificationService _notifications;
+    private readonly OutgoingEmailQueue _correos;
     private readonly string _appBaseUrl;
 
-    public PasswordResetRequestedHandler(NotificationService notifications,
+    public PasswordResetRequestedHandler(OutgoingEmailQueue correos,
         IConfiguration configuration)
     {
-        _notifications = notifications;
+        _correos = correos;
         _appBaseUrl = AppUrl.From(configuration);
     }
 
-    public Task HandleAsync(DomainEvents.PasswordResetRequested e, CancellationToken ct = default) =>
-        _notifications.SendEmailAsync(null, e.EmailAddress, "Reset your SEMS password",
+    public Task HandleAsync(DomainEvents.PasswordResetRequested e, CancellationToken ct = default)
+    {
+        _correos.Encolar(new OutgoingEmail(null, e.EmailAddress, "Reset your SEMS password",
             $"""
              Hello,
 
@@ -96,21 +103,23 @@ public sealed class PasswordResetRequestedHandler
 
              The link expires in one hour. If this wasn't you, ignore this
              message and your password will stay the same.
-             """, ct);
+             """));
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Comprobante de pago. El correo se resuelve preguntando a IAM.</summary>
 public sealed class PaymentProcessedHandler : IDomainEventHandler<DomainEvents.PaymentProcessed>
 {
-    private readonly NotificationService _notifications;
+    private readonly OutgoingEmailQueue _correos;
     private readonly IIamAcl _iam;
     private readonly ILogger<PaymentProcessedHandler> _logger;
     private readonly string _appBaseUrl;
 
-    public PaymentProcessedHandler(NotificationService notifications, IIamAcl iam,
+    public PaymentProcessedHandler(OutgoingEmailQueue correos, IIamAcl iam,
         IConfiguration configuration, ILogger<PaymentProcessedHandler> logger)
     {
-        _notifications = notifications;
+        _correos = correos;
         _iam = iam;
         _logger = logger;
         _appBaseUrl = AppUrl.From(configuration);
@@ -125,7 +134,7 @@ public sealed class PaymentProcessedHandler : IDomainEventHandler<DomainEvents.P
             return;
         }
 
-        await _notifications.SendEmailAsync(null, email, "SEMS payment receipt",
+        _correos.Encolar(new OutgoingEmail(null, email, "SEMS payment receipt",
             $"""
              Hello,
 
@@ -138,22 +147,22 @@ public sealed class PaymentProcessedHandler : IDomainEventHandler<DomainEvents.P
              You can see the details at {_appBaseUrl}/subscription
 
              Thank you for using SEMS.
-             """, ct);
+             """));
     }
 }
 
 /// <summary>Alerta de consumo disparada por un umbral o una regla de inactividad.</summary>
 public sealed class AlertTriggeredHandler : IDomainEventHandler<DomainEvents.AlertTriggered>
 {
-    private readonly NotificationService _notifications;
+    private readonly OutgoingEmailQueue _correos;
     private readonly IIamAcl _iam;
     private readonly ILogger<AlertTriggeredHandler> _logger;
     private readonly string _appBaseUrl;
 
-    public AlertTriggeredHandler(NotificationService notifications, IIamAcl iam,
+    public AlertTriggeredHandler(OutgoingEmailQueue correos, IIamAcl iam,
         IConfiguration configuration, ILogger<AlertTriggeredHandler> logger)
     {
-        _notifications = notifications;
+        _correos = correos;
         _iam = iam;
         _logger = logger;
         _appBaseUrl = AppUrl.From(configuration);
@@ -168,7 +177,7 @@ public sealed class AlertTriggeredHandler : IDomainEventHandler<DomainEvents.Ale
             return;
         }
 
-        await _notifications.SendEmailAsync(e.AlertId, email, "Consumption alert at your site",
+        _correos.Encolar(new OutgoingEmail(e.AlertId, email, "Consumption alert at your site",
             $"""
              Hello,
 
@@ -177,7 +186,7 @@ public sealed class AlertTriggeredHandler : IDomainEventHandler<DomainEvents.Ale
              Severity: {e.Severity}
 
              See the details at {_appBaseUrl}/alerts
-             """, ct);
+             """));
     }
 }
 

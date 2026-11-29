@@ -123,7 +123,10 @@ public class DemandChargePreventionFlowTests : IClassFixture<SemsApiFactory>
             .ExpectAsync(HttpStatusCode.OK);
         Assert.Equal(new[] { "CRITICAL", "WARNING" },
             alerts.EnumerateArray().Select(a => a.Text("severity")).OrderBy(s => s));
-        var emails = _factory.Emails.SentTo(metered.Manager.Email, AlertSubject);
+        // Se esperan los dos: pedir uno y luego exigir dos devolveria en cuanto
+        // llegara el primero y fallaria con el segundo todavia en la cola.
+        var emails = await _factory.Emails.WaitForAsync(metered.Manager.Email, AlertSubject,
+            minimum: 2);
         Assert.Equal(2, emails.Count);
         Assert.Contains(emails, e => e.Body.Contains("12 kW above the 120 kW contracted"));
 
@@ -156,6 +159,7 @@ public class DemandChargePreventionFlowTests : IClassFixture<SemsApiFactory>
         var alerts = await (await client.GetAsync($"/api/v1/users/{metered.Manager.UserId}/alerts"))
             .ExpectAsync(HttpStatusCode.OK);
         Assert.Empty(alerts.EnumerateArray());
+        await _factory.Emails.SettleAsync();
         Assert.Empty(_factory.Emails.SentTo(metered.Manager.Email, AlertSubject));
 
         var bill = await (await client.PostBillEstimateAsync("MT2", 120m, 6000m, 24000m, 101.9m))
