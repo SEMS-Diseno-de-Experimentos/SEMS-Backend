@@ -31,3 +31,55 @@ jobs:
 
       - name: Run tests
         run: dotnet test SemsBackend.sln --no-build --configuration Release
+
+  # La misma suite, contra el motor de produccion.
+  #
+  # El trabajo de arriba corre sobre SQLite en memoria: es rapido y no necesita
+  # nada levantado. Pero produccion es PostgreSQL y hay diferencias que SQLite
+  # no reproduce. La que costo caro: timestamptz rechaza un DateTime cuyo Kind
+  # no sea Utc, y SQLite lo acepta, de modo que una lectura con hora desplazada
+  # pasaba la suite entera y devolvia 500 en produccion.
+  #
+  # Ademas este trabajo aplica las migraciones de verdad, asi que comprueba que
+  # estan bien escritas. El otro crea el esquema desde el modelo y nunca las
+  # mira.
+  build-and-test-postgres:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: sems
+          POSTGRES_PASSWORD: sems
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        # Sin esto los pasos arrancan antes de que el motor acepte conexiones.
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore SemsBackend.sln
+
+      - name: Build solution
+        run: dotnet build SemsBackend.sln --no-restore --configuration Release
+
+      - name: Run tests against PostgreSQL
+        env:
+          # Cada clase de prueba copia una base plantilla ya migrada; esta
+          # cadena es la que crea y tira esas copias.
+          SEMS_TEST_DATABASE_URL: "Host=localhost;Port=5432;Database=postgres;Username=sems;Password=sems"
+        run: dotnet test SemsBackend.sln --no-build --configuration Release
