@@ -211,6 +211,20 @@ public sealed class UnavailableDatabaseSemsApiFactory : SemsApiFactory
         options.UseSqlite($"Data Source={_missingFile};Mode=ReadOnly");
 }
 
+/// <summary>
+/// Base de datos accesible pero sin esquema.
+/// </summary>
+/// <remarks>
+/// Es el estado en que quedo produccion cuando la base volvio de un corte: la
+/// conexion se abria, el arranque registraba que las migraciones habian
+/// fallado y seguia adelante, y cada endpoint devolvia 500 mientras
+/// <c>/health/ready</c> contestaba 200. Esta fabrica reproduce exactamente eso.
+/// </remarks>
+public sealed class UnpreparedSchemaSemsApiFactory : SemsApiFactory
+{
+    protected override bool PrepareDatabase => false;
+}
+
 /// <summary>Cuenta creada por la prueba, con su cliente ya autenticado.</summary>
 public sealed record TestUser(Guid UserId, string Email, string Password, string Token,
     string RefreshToken, HttpClient Client);

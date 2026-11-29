@@ -337,6 +337,9 @@ builder.Services.AddAuthorization(options =>
 });
 
 // ------------------------------------------------------------- observabilidad
+// El estado del esquema lo escribe el arranque y lo lee la comprobacion de
+// salud, asi que vive mientras viva el proceso.
+builder.Services.AddSingleton<Sems.Api.Shared.Health.SchemaState>();
 builder.Services.AddHealthChecks()
     .AddCheck<Sems.Api.Shared.Health.DatabaseHealthCheck>(
         "database",
@@ -441,6 +444,7 @@ if (!string.IsNullOrWhiteSpace(connectionString))
         // asi que no les importa lo que haya alrededor. Y ademas permiten
         // cambiar el modelo mas adelante, cosa que EnsureCreated tampoco hace.
         await db.Database.MigrateAsync();
+        services.GetRequiredService<Sems.Api.Shared.Health.SchemaState>().RecordSuccess();
         app.Logger.LogInformation("Migraciones aplicadas: el esquema esta al dia");
     }
     catch (Exception ex)
@@ -448,6 +452,11 @@ if (!string.IsNullOrWhiteSpace(connectionString))
         // Se registra como error, no como aviso: sin esquema la aplicacion no
         // sirve para nada y el log tiene que dejarlo claro.
         app.Logger.LogError(ex, "No se pudieron aplicar las migraciones de la base de datos");
+
+        // Y se deja constancia para /health/ready. Mirar el log es lo primero
+        // que se hace cuando ya se sabe que algo va mal; esto es para que se
+        // sepa sin tener que mirarlo.
+        services.GetRequiredService<Sems.Api.Shared.Health.SchemaState>().RecordFailure(ex);
     }
 
     try
