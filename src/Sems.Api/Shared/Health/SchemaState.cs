@@ -19,8 +19,13 @@ public sealed class SchemaState
     /// <summary>Lo que fallo al preparar el esquema, o nulo si fue bien.</summary>
     public string? PreparationError { get; private set; }
 
+    /// <remarks>
+    /// Se guarda el tipo y el SQLSTATE, no el mensaje: esto se publica en un
+    /// endpoint anonimo y el mensaje puede llevar el host o el usuario de la base.
+    /// El mensaje completo ya queda en el log del arranque.
+    /// </remarks>
     public void RecordFailure(Exception error) =>
-        PreparationError = $"{error.GetType().Name}: {error.Message}";
+        PreparationError = HealthDiagnostics.Describir(error);
 
     public void RecordSuccess() => PreparationError = null;
 }
