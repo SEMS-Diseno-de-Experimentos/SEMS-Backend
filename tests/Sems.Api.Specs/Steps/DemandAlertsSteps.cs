@@ -71,10 +71,11 @@ public sealed class DemandAlertsSteps
         Assert.Contains(text, _world.LastBody.EnumerateArray().Single().Text("message"));
 
     [Then(@"the manager receives the alert by email")]
-    public void ThenTheManagerReceivesTheAlertByEmail()
+    public async Task ThenTheManagerReceivesTheAlertByEmail()
     {
         var alert = _world.LastBody.EnumerateArray().Single();
-        var email = Assert.Single(_world.Factory.Emails.SentTo(_world.SignedInUser.Email, AlertSubject));
+        var email = Assert.Single(
+            await _world.Factory.Emails.WaitForAsync(_world.SignedInUser.Email, AlertSubject));
         Assert.Contains(alert.Text("message"), email.Body);
         Assert.Contains(alert.Text("severity"), email.Body);
     }

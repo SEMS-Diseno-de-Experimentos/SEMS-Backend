@@ -102,7 +102,8 @@ public class DemandAlertEndpointsTests : IClassFixture<SemsApiFactory>
             .ExpectAsync(HttpStatusCode.OK);
         Assert.Contains(alert.Text("alert_id"), listed.EnumerateArray().Select(a => a.Text("alert_id")));
 
-        var email = Assert.Single(_factory.Emails.SentTo(manager.Email, AlertSubject));
+        var email = Assert.Single(
+            await _factory.Emails.WaitForAsync(manager.Email, AlertSubject));
         Assert.Contains("10 kW above the 120 kW contracted", email.Body);
     }
 

@@ -66,7 +66,8 @@ public class SubscriptionPaymentFlowTests : IClassFixture<SemsApiFactory>
         Assert.StartsWith("INV-", invoice.Text("invoice_number"));
 
         // Y un unico correo de comprobante.
-        var receipt = Assert.Single(_factory.Emails.SentTo(user.Email, ReceiptSubject));
+        var receipt = Assert.Single(
+            await _factory.Emails.WaitForAsync(user.Email, ReceiptSubject));
         Assert.Contains(payment.Text("payment_id"), receipt.Body);
     }
 }

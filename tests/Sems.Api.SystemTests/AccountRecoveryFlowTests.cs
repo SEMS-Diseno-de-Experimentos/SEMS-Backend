@@ -28,7 +28,8 @@ public class AccountRecoveryFlowTests : IClassFixture<SemsApiFactory>
         // US08: pide recuperar la contrasena y el enlace llega por correo.
         await (await anonymous.PostJsonAsync("/api/v1/auth/forgot-password",
             new { emailAddress = user.Email })).ExpectAsync(HttpStatusCode.OK);
-        var email = Assert.Single(_factory.Emails.SentTo(user.Email, ResetSubject));
+        var email = Assert.Single(
+            await _factory.Emails.WaitForAsync(user.Email, ResetSubject));
         var token = Regex.Match(email.Body, @"token=([A-Za-z0-9_\-]+)").Groups[1].Value;
         Assert.False(string.IsNullOrEmpty(token), "el correo no trae el enlace de recuperacion");
 
