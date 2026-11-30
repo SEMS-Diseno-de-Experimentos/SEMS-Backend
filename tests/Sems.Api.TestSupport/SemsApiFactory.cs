@@ -44,6 +44,11 @@ public class SemsApiFactory : WebApplicationFactory<Program>
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
 
+    // Cadena de la base PostgreSQL de esta fabrica, solo cuando la suite corre
+    // contra PostgreSQL. Ver PostgresTestDatabase.
+    private readonly string? _postgres =
+        PostgresTestDatabase.EnUso ? PostgresTestDatabase.CrearBase() : null;
+
     static SemsApiFactory()
     {
         // Variables y no claves de configuracion: Program.cs lee el secreto JWT
@@ -103,9 +108,20 @@ public class SemsApiFactory : WebApplicationFactory<Program>
         });
     }
 
-    /// <summary>Base de datos de la instancia: SQLite en memoria, abierta mientras viva la fabrica.</summary>
+    /// <summary>
+    /// Base de datos de la instancia.
+    /// </summary>
+    /// <remarks>
+    /// SQLite en memoria, abierta mientras viva la fabrica; o una base
+    /// PostgreSQL propia cuando la suite se ejecuta contra PostgreSQL.
+    /// </remarks>
     protected virtual void ConfigureDatabase(DbContextOptionsBuilder options)
     {
+        if (_postgres is not null)
+        {
+            options.UseNpgsql(_postgres);
+            return;
+        }
         if (_connection.State != System.Data.ConnectionState.Open)
         {
             _connection.Open();
@@ -120,7 +136,9 @@ public class SemsApiFactory : WebApplicationFactory<Program>
     {
         var host = base.CreateHost(builder);
 
-        if (PrepareDatabase)
+        // Contra PostgreSQL el esquema y los planes ya vienen en la copia de la
+        // plantilla, que se migro una sola vez.
+        if (PrepareDatabase && _postgres is null)
         {
             using var scope = host.Services.CreateScope();
             // EnsureCreated y no migraciones: las migraciones estan escritas
@@ -178,6 +196,10 @@ public class SemsApiFactory : WebApplicationFactory<Program>
         if (disposing)
         {
             _connection.Dispose();
+            if (_postgres is not null)
+            {
+                PostgresTestDatabase.TirarBase(_postgres);
+            }
         }
     }
 
