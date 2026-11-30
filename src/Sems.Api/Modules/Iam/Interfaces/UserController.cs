@@ -56,4 +56,17 @@ public sealed class UserController : ControllerBase
         CancellationToken ct) =>
         UserResource.From(await _profiles.UpdateProfileAsync(User.CallerId(), request.FullName,
             request.Segment, ct));
+
+    /// <summary>Deletes the caller's own account.</summary>
+    /// <remarks>
+    /// Como en PUT /me, la cuenta sale del token: nadie puede borrar la de otro.
+    /// El token sigue siendo valido hasta que caduca, pero ya no hay usuario
+    /// detras ni token de refresco con que renovarlo.
+    /// </remarks>
+    [HttpDelete("me")]
+    public async Task<IActionResult> DeleteMe(CancellationToken ct)
+    {
+        await _profiles.DeleteAccountAsync(User.CallerId(), ct);
+        return NoContent();
+    }
 }

@@ -210,6 +210,11 @@ builder.Services.AddScoped<AccountRecoveryService>();
 // Cada uno reemplaza a un consumidor de un topic de Kafka.
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserRegistered>, UserRegisteredHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserRegistered>, Sems.Api.Modules.Subscriptions.Infrastructure.SubscriptionUserRegisteredHandler>();
+// Baja de cuenta: cada modulo retira lo que es de la persona.
+builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserDeleted>, Sems.Api.Modules.Subscriptions.Infrastructure.SubscriptionUserDeletedHandler>();
+builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserDeleted>, Sems.Api.Modules.Organizations.Infrastructure.OrganizationsUserDeletedHandler>();
+builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserDeleted>, Sems.Api.Modules.Energy.Infrastructure.EnergyUserDeletedHandler>();
+builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserDeleted>, Sems.Api.Modules.Alerts.Infrastructure.AlertsUserDeletedHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.VerificationRequested>, VerificationRequestedHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.PasswordResetRequested>, PasswordResetRequestedHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.PaymentProcessed>, PaymentProcessedHandler>();

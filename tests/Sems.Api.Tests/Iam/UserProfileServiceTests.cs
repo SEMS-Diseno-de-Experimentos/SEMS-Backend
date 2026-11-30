@@ -2,6 +2,7 @@ using NSubstitute;
 using Sems.Api.Modules.Iam.Application;
 using Sems.Api.Modules.Iam.Domain.Model;
 using Sems.Api.Modules.Iam.Domain.Repositories;
+using Sems.Api.Modules.Iam.Domain.Services;
 using Sems.Api.Shared.Errors;
 using Xunit;
 
@@ -18,6 +19,7 @@ namespace Sems.Api.Tests.Iam;
 public class UserProfileServiceTests
 {
     private readonly IUserRepository _users = Substitute.For<IUserRepository>();
+    private readonly IIamEventPublisher _events = Substitute.For<IIamEventPublisher>();
     private readonly UserProfileService _service;
     private readonly User _user;
 
@@ -28,7 +30,7 @@ public class UserProfileServiceTests
         _users.FindByIdAsync(_user.UserId, Arg.Any<CancellationToken>()).Returns(_user);
         _users.SaveAsync(Arg.Any<User>(), Arg.Any<CancellationToken>())
             .Returns(call => call.Arg<User>());
-        _service = new UserProfileService(_users);
+        _service = new UserProfileService(_users, _events);
     }
 
     [Fact]
@@ -99,5 +101,26 @@ public class UserProfileServiceTests
             () => _service.UpdateProfileAsync(ajeno, "Alexis", null));
 
         Assert.Equal(ErrorCode.NOT_FOUND, error.Code);
+    }
+
+    // ------------------------------------------------------------------ baja
+
+    [Fact]
+    public async Task DeleteAccountAsync_ExistingUser_DeletesItAndTellsTheOtherModules()
+    {
+        await _service.DeleteAccountAsync(_user.UserId);
+
+        await _users.Received(1).DeleteAsync(_user, Arg.Any<CancellationToken>());
+        _events.Received(1).PublishUserDeleted(_user.UserId);
+    }
+
+    [Fact]
+    public async Task DeleteAccountAsync_UnknownUser_IsNotFoundAndPublishesNothing()
+    {
+        var error = await Assert.ThrowsAsync<AppException>(
+            () => _service.DeleteAccountAsync(Guid.NewGuid()));
+
+        Assert.Equal(ErrorCode.NOT_FOUND, error.Code);
+        _events.DidNotReceive().PublishUserDeleted(Arg.Any<Guid>());
     }
 }
