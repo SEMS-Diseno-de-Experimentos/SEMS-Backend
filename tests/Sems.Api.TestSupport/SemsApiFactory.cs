@@ -42,12 +42,34 @@ public class SemsApiFactory : WebApplicationFactory<Program>
     /// <summary>Contrasena que usan las cuentas creadas por las pruebas.</summary>
     public const string DefaultPassword = "SecurePass123";
 
-    private readonly SqliteConnection _connection = new("DataSource=:memory:");
+    // Base SQLite en memoria con nombre propio y cache compartida: cada contexto
+    // abre su propia conexion a ella. Antes todos compartian una unica
+    // SqliteConnection, que no admite uso desde dos hilos; desde que el correo
+    // sale en segundo plano (OutgoingEmailWorker) el trabajador y la siguiente
+    // peticion podian usarla a la vez, y la prueba fallaba con un 500 solo en
+    // las maquinas lentas de CI. La base vive mientras haya una conexion
+    // abierta, y esa es _connection, que se cierra al tirar la fabrica.
+    private readonly string _sqlite =
+        $"Data Source=sems-{Guid.NewGuid():N};Mode=Memory;Cache=Shared";
 
-    // Cadena de la base PostgreSQL de esta fabrica, solo cuando la suite corre
-    // contra PostgreSQL. Ver PostgresTestDatabase.
-    private readonly string? _postgres =
-        PostgresTestDatabase.EnUso ? PostgresTestDatabase.CrearBase() : null;
+    private readonly SqliteConnection _connection;
+
+    // Base PostgreSQL de esta fabrica, solo cuando la suite corre contra
+    // PostgreSQL. Ver PostgresTestDatabase.
+    private readonly string? _postgres;
+
+    public SemsApiFactory()
+    {
+        _connection = new SqliteConnection(_sqlite);
+        // En el constructor y no en un inicializador porque depende de
+        // PrepareDatabase, que las fabricas derivadas sobrescriben para pedir
+        // una base sin esquema (devuelven una constante, asi que llamarla aqui
+        // es seguro). Tampoco al primer uso: el host resuelve contextos desde
+        // varios hilos a la vez y cada uno podia acabar creando su propia base.
+        _postgres = PostgresTestDatabase.EnUso
+            ? PostgresTestDatabase.CrearBase(PrepareDatabase)
+            : null;
+    }
 
     static SemsApiFactory()
     {
@@ -126,7 +148,7 @@ public class SemsApiFactory : WebApplicationFactory<Program>
         {
             _connection.Open();
         }
-        options.UseSqlite(_connection);
+        options.UseSqlite(_sqlite);
     }
 
     /// <summary>Si se crea el esquema y se cargan los planes al arrancar.</summary>
