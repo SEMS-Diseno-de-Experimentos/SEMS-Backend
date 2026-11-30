@@ -1633,6 +1633,31 @@ namespace Sems.Api.Shared.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Sems.Api.Modules.Energy.Domain.Model.UserGoal", b =>
+                {
+                    b.OwnsMany("Sems.Api.Modules.Energy.Domain.Model.DeviceGoal", "DeviceGoals", b1 =>
+                        {
+                            b1.Property<Guid>("UserGoalId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<Guid>("DeviceId")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("uuid");
+
+                            b1.Property<double>("MonthlyGoalKwh")
+                                .HasColumnType("double precision");
+
+                            b1.HasKey("UserGoalId", "DeviceId");
+
+                            b1.ToTable("em_device_goals", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("UserGoalId");
+                        });
+
+                    b.Navigation("DeviceGoals");
+                });
+
             modelBuilder.Entity("Sems.Api.Modules.Iam.Domain.Model.RefreshToken", b =>
                 {
                     b.HasOne("Sems.Api.Modules.Iam.Domain.Model.User", null)

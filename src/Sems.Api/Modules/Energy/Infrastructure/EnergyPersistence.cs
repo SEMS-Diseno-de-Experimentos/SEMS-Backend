@@ -90,6 +90,16 @@ public sealed class UserGoalConfig : IEntityTypeConfiguration<UserGoal>
         builder.HasKey(g => g.Id);
         builder.Property(g => g.UserId).HasMaxLength(80).IsRequired();
         builder.HasIndex(g => g.UserId).IsUnique();
+
+        // Tabla propia y no una columna JSON: asi se puede consultar por equipo
+        // y la clave (meta, equipo) impide dos metas para el mismo.
+        builder.OwnsMany(g => g.DeviceGoals, metas =>
+        {
+            metas.ToTable("em_device_goals");
+            metas.WithOwner().HasForeignKey("UserGoalId");
+            metas.HasKey("UserGoalId", nameof(DeviceGoal.DeviceId));
+        });
+        builder.Navigation(g => g.DeviceGoals).HasField("_deviceGoals");
     }
 }
 

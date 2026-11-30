@@ -54,6 +54,11 @@ public static class EnergyResources
         [property: JsonPropertyName("phase")] string? Phase);
 
     public sealed record SetGoalRequest(
+        [property: JsonPropertyName("monthly_goal_kwh")] double MonthlyGoalKwh,
+        [property: JsonPropertyName("device_goals")] List<DeviceGoalResource>? DeviceGoals = null);
+
+    public sealed record DeviceGoalResource(
+        [property: JsonPropertyName("device_id")] Guid DeviceId,
         [property: JsonPropertyName("monthly_goal_kwh")] double MonthlyGoalKwh);
 
     // -------------------------------------------------------------- respuestas
@@ -232,9 +237,11 @@ public static class EnergyResources
     public sealed record GoalResponse(
         [property: JsonPropertyName("user_id")] string UserId,
         [property: JsonPropertyName("monthly_goal_kwh")] double MonthlyGoalKwh,
-        [property: JsonPropertyName("updated_at")] DateTime UpdatedAt)
+        [property: JsonPropertyName("updated_at")] DateTime UpdatedAt,
+        [property: JsonPropertyName("device_goals")] List<DeviceGoalResource> DeviceGoals)
     {
         public static GoalResponse From(UserGoal g) => new(
-            g.UserId, g.MonthlyGoalKwh, g.UpdatedAt);
+            g.UserId, g.MonthlyGoalKwh, g.UpdatedAt,
+            g.DeviceGoals.Select(d => new DeviceGoalResource(d.DeviceId, d.MonthlyGoalKwh)).ToList());
     }
 }

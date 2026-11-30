@@ -357,5 +357,51 @@ public class UserGoal
         MonthlyGoalKwh = monthlyGoalKwh;
         UpdatedAt = DateTime.UtcNow;
     }
+
+    private readonly List<DeviceGoal> _deviceGoals = new();
+
+    /// <summary>Meta mensual de cada equipo, para marcar cual se pasa.</summary>
+    /// <remarks>
+    /// Antes vivian en el navegador porque la API solo guardaba la meta total:
+    /// se perdian al cambiar de equipo y nadie mas que esa pestaña las veia.
+    /// </remarks>
+    public IReadOnlyList<DeviceGoal> DeviceGoals => _deviceGoals;
+
+    /// <summary>
+    /// Sustituye todas las metas por equipo. Una meta de cero o sin valor
+    /// equivale a no tenerla, y un equipo repetido se queda con la ultima.
+    /// </summary>
+    public void ReplaceDeviceGoals(IEnumerable<(Guid DeviceId, double MonthlyGoalKwh)> metas)
+    {
+        var porEquipo = new Dictionary<Guid, double>();
+        foreach (var (equipo, kwh) in metas)
+        {
+            if (kwh < 0)
+            {
+                throw AppException.Validation("Goal cannot be negative");
+            }
+            porEquipo[equipo] = kwh;
+        }
+
+        _deviceGoals.Clear();
+        _deviceGoals.AddRange(porEquipo.Where(p => p.Value > 0)
+            .Select(p => new DeviceGoal(p.Key, p.Value)));
+        UpdatedAt = DateTime.UtcNow;
+    }
+}
+
+/// <summary>Meta mensual de un equipo concreto. Pertenece a <see cref="UserGoal"/>.</summary>
+public class DeviceGoal
+{
+    public Guid DeviceId { get; private set; }
+    public double MonthlyGoalKwh { get; private set; }
+
+    private DeviceGoal() {}
+
+    public DeviceGoal(Guid deviceId, double monthlyGoalKwh)
+    {
+        DeviceId = deviceId;
+        MonthlyGoalKwh = monthlyGoalKwh;
+    }
 }
 
