@@ -21,14 +21,16 @@ public sealed class NotificationService
 {
     private readonly IEmailSender _emailSender;
     private readonly INotificationLogRepository _logs;
+    private readonly IAlertRepository _alerts;
     private readonly ILogger<NotificationService> _logger;
     private readonly ResiliencePipeline _retryPipeline;
 
     public NotificationService(IEmailSender emailSender, INotificationLogRepository logs,
-        ILogger<NotificationService> logger)
+        IAlertRepository alerts, ILogger<NotificationService> logger)
     {
         _emailSender = emailSender;
         _logs = logs;
+        _alerts = alerts;
         _logger = logger;
 
         // Tres intentos con espera creciente: 2s, 4s, 8s.
@@ -51,6 +53,7 @@ public sealed class NotificationService
     public async Task SendEmailAsync(Guid? alertId, string recipient, string subject, string body,
         CancellationToken ct = default)
     {
+        alertId = await AlertaDeEsteModuloAsync(alertId, ct);
         try
         {
             await _retryPipeline.ExecuteAsync(
@@ -66,4 +69,21 @@ public sealed class NotificationService
                 NotificationLog.Failed(alertId, "email", recipient, ex.Message), ct);
         }
     }
+
+    /// <summary>
+    /// El identificador solo se guarda si es de una alerta de este modulo.
+    /// </summary>
+    /// <remarks>
+    /// <para>El aviso de una alerta de consumo del modulo de energia llega con el
+    /// id de esa alerta, que vive en otra tabla. La bitacora lo guardaba igual y su
+    /// clave foranea apunta a al_alerts: en produccion esas filas impedian crear
+    /// la clave y, con ella, aplicar las migraciones, y la API entera respondia
+    /// 500. Ya con la clave creada, cada aviso de energia fallaria al
+    /// registrarse.</para>
+    ///
+    /// <para>Se guarda sin alerta en vez de no guardarse: lo que importa del
+    /// registro es a quien se escribio y si salio.</para>
+    /// </remarks>
+    private async Task<Guid?> AlertaDeEsteModuloAsync(Guid? alertId, CancellationToken ct) =>
+        alertId is { } id && await _alerts.FindByIdAsync(id, ct) is not null ? id : null;
 }
