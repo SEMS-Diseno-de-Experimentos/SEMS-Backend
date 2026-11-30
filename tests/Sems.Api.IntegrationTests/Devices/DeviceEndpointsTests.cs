@@ -217,4 +217,50 @@ public class DeviceEndpointsTests : IClassFixture<SemsApiFactory>
         Assert.Equal(device.Text("externalDeviceCode"), byId.Text("externalDeviceCode"));
         Assert.Equal(HttpStatusCode.Conflict, secondRemoval.StatusCode);
     }
+
+    // ------------------------------------------- cupo de dispositivos del plan
+
+    [Fact]
+    public async Task Register_BeyondWhatThePlanIncludes_Returns409()
+    {
+        // El plan de entrada incluye diez por local. Antes solo la web cortaba
+        // en el decimo; la API aceptaba el undecimo sin rechistar.
+        var user = await _factory.CreateUserAsync();
+        var siteId = await user.Client.CreateSiteForAsync(user.UserId);
+
+        for (var i = 0; i < 10; i++)
+        {
+            await user.Client.CreateDeviceAsync(user.UserId, siteId, null);
+        }
+
+        var response = await user.Client.PostDeviceAsync(user.UserId, siteId.ToString(), null,
+            Code());
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        var cuerpo = await response.ReadJsonAsync();
+        Assert.Contains("10 device(s) per site", cuerpo.Text("message"));
+        Assert.Contains("Básico", cuerpo.Text("message"));
+    }
+
+    [Fact]
+    public async Task Register_AfterRemovingOne_FitsAgain()
+    {
+        var user = await _factory.CreateUserAsync();
+        var siteId = await user.Client.CreateSiteForAsync(user.UserId);
+
+        string? primero = null;
+        for (var i = 0; i < 10; i++)
+        {
+            var creado = await user.Client.CreateDeviceAsync(user.UserId, siteId, null);
+            primero ??= creado.Text("deviceId");
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await user.Client.DeleteAsync(
+            $"/api/v1/device-management/devices/{primero}")).StatusCode);
+
+        var response = await user.Client.PostDeviceAsync(user.UserId, siteId.ToString(), null,
+            Code());
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
 }
