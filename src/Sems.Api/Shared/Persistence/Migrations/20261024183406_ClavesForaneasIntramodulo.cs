@@ -51,6 +51,20 @@ namespace Sems.Api.Shared.Persistence.Migrations
                 principalColumn: "ThresholdId",
                 onDelete: ReferentialAction.SetNull);
 
+            // La bitacora guardaba tambien el id de las alertas de consumo del modulo
+            // de energia, que no estan en al_alerts. Con esas filas la clave no se
+            // puede crear: en produccion habia 42 y la migracion fallaba en cada
+            // arranque (SQLSTATE 23503), dejando la API sin esquema y respondiendo
+            // 500 a todo. Se desvinculan en vez de borrarse, que es lo mismo que
+            // haria la clave (ON DELETE SET NULL) si la alerta desapareciera: el
+            // registro de a quien se escribio se conserva.
+            migrationBuilder.Sql("""
+                UPDATE "al_notification_logs" AS l
+                SET "AlertId" = NULL
+                WHERE l."AlertId" IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM "al_alerts" a WHERE a."AlertId" = l."AlertId");
+                """);
+
             migrationBuilder.AddForeignKey(
                 name: "FK_al_notification_logs_al_alerts_AlertId",
                 table: "al_notification_logs",
