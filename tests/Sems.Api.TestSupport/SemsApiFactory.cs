@@ -44,10 +44,15 @@ public class SemsApiFactory : WebApplicationFactory<Program>
 
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
 
-    // Cadena de la base PostgreSQL de esta fabrica, solo cuando la suite corre
-    // contra PostgreSQL. Ver PostgresTestDatabase.
-    private readonly string? _postgres =
-        PostgresTestDatabase.EnUso ? PostgresTestDatabase.CrearBase() : null;
+    // Base PostgreSQL de esta fabrica, solo cuando la suite corre contra
+    // PostgreSQL. Ver PostgresTestDatabase. Se crea al primer uso y no en un
+    // inicializador porque depende de PrepareDatabase, que las fabricas
+    // derivadas sobrescriben para pedir una base sin esquema.
+    private string? _postgresCreada;
+
+    private string? _postgres => PostgresTestDatabase.EnUso
+        ? _postgresCreada ??= PostgresTestDatabase.CrearBase(PrepareDatabase)
+        : null;
 
     static SemsApiFactory()
     {
@@ -196,9 +201,9 @@ public class SemsApiFactory : WebApplicationFactory<Program>
         if (disposing)
         {
             _connection.Dispose();
-            if (_postgres is not null)
+            if (_postgresCreada is not null)
             {
-                PostgresTestDatabase.TirarBase(_postgres);
+                PostgresTestDatabase.TirarBase(_postgresCreada);
             }
         }
     }

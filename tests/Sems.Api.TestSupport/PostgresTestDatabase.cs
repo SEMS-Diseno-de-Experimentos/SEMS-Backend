@@ -45,17 +45,28 @@ public static class PostgresTestDatabase
     public static bool EnUso => AdminConnectionString is not null;
 
     /// <summary>
-    /// Crea una base nueva copiando la plantilla ya migrada y devuelve su cadena.
+    /// Crea una base nueva y devuelve su cadena: copia de la plantilla migrada,
+    /// o vacia cuando la prueba necesita una base sin esquema.
     /// </summary>
-    public static string CrearBase()
+    /// <remarks>
+    /// La base vacia existe para las pruebas de salud que reproducen una base
+    /// accesible sin tablas. Antes toda fabrica copiaba la plantilla, de modo que
+    /// en PostgreSQL esas pruebas nunca veian el esquema ausente y fallaban.
+    /// </remarks>
+    public static string CrearBase(bool conEsquema = true)
     {
         var admin = AdminConnectionString
                     ?? throw new InvalidOperationException($"{Variable} no esta definida");
 
         lock (Candado)
         {
-            _plantilla ??= PrepararPlantilla(admin);
             var nombre = $"sems_test_{Interlocked.Increment(ref _siguiente)}_{Guid.NewGuid():N}"[..40];
+            if (!conEsquema)
+            {
+                Ejecutar(admin, $"CREATE DATABASE \"{nombre}\"");
+                return CadenaPara(admin, nombre);
+            }
+            _plantilla ??= PrepararPlantilla(admin);
             Ejecutar(admin, $"CREATE DATABASE \"{nombre}\" TEMPLATE \"{_plantilla}\"");
             return CadenaPara(admin, nombre);
         }
