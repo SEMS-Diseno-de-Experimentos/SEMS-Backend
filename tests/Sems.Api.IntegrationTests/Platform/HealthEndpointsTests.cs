@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Net;
 using Sems.Api.TestSupport;
 
@@ -72,5 +73,55 @@ public class HealthEndpointsWithoutDatabaseTests : IClassFixture<UnavailableData
         var response = await _client.GetAsync("/health/ready");
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+}
+
+/// <summary>
+/// Comprobaciones de salud con la base de datos accesible y sin esquema.
+/// </summary>
+/// <remarks>
+/// Abrir una conexion no es poder atender una peticion. Antes esta era la
+/// unica cosa que se comprobaba, y por eso produccion pudo pasar horas
+/// respondiendo 200 en <c>/health/ready</c> mientras el registro, el inicio de
+/// sesion y todo lo demas devolvian 500.
+/// </remarks>
+public class HealthEndpointsWithoutSchemaTests : IClassFixture<UnpreparedSchemaSemsApiFactory>
+{
+    private readonly HttpClient _client;
+
+    public HealthEndpointsWithoutSchemaTests(UnpreparedSchemaSemsApiFactory factory) =>
+        _client = factory.CreateClient();
+
+    [Fact]
+    public async Task HealthReady_SchemaMissing_Returns503()
+    {
+        var response = await _client.GetAsync("/health/ready");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Health_SchemaMissing_StillReturns200()
+    {
+        // Sigue siendo un problema de la base y no del proceso: reiniciar el
+        // contenedor no crearia el esquema.
+        var response = await _client.GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task TheEndpointsThatNeedTheSchema_FailWhileReadinessSaysSo()
+    {
+        // La prueba que ata las dos mitades: mientras un endpoint real falla,
+        // /health/ready tiene que estar diciendolo. Que una cosa pase y la otra
+        // no es precisamente el fallo que se esta cubriendo.
+        var login = await _client.PostAsJsonAsync("/api/v1/auth/login",
+            new { emailAddress = "quien.sea@energix.test", password = "Cualquiera123!" });
+        Assert.True(login.StatusCode >= HttpStatusCode.InternalServerError,
+            $"el login respondio {(int)login.StatusCode} con la base sin esquema");
+
+        var ready = await _client.GetAsync("/health/ready");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
     }
 }
