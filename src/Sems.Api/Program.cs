@@ -103,6 +103,8 @@ builder.Services.AddScoped<IDeviceEventRepository, DeviceEventRepository>();
 // El puerto que dispositivos usa para saber si un local y una zona existen.
 builder.Services.AddScoped<Sems.Api.Modules.Devices.Domain.Services.ISiteDirectory,
     Sems.Api.Modules.Devices.Infrastructure.OrganizationsSiteDirectory>();
+builder.Services.AddScoped<Sems.Api.Modules.Devices.Domain.Services.IDeviceAllowance,
+    Sems.Api.Modules.Devices.Infrastructure.OrganizationsDeviceAllowance>();
 // El de energia pregunta lo mismo y ademas por la tarifa del local, que es con
 // la que se valoriza el consumo medido.
 builder.Services.AddScoped<Sems.Api.Modules.Energy.Domain.Services.ISiteCatalog,

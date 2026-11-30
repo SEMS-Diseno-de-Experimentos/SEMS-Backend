@@ -21,17 +21,19 @@ public sealed class DeviceCommandService
     private readonly IDeviceConfigurationRepository _configurations;
     private readonly IDeviceEventRepository _events;
     private readonly ISiteDirectory _sites;
+    private readonly IDeviceAllowance? _cupos;
     private readonly IDomainEventBus _bus;
 
     public DeviceCommandService(IDeviceRepository devices, IDeviceBindingRepository bindings,
         IDeviceConfigurationRepository configurations, IDeviceEventRepository events,
-        ISiteDirectory sites, IDomainEventBus bus)
+        ISiteDirectory sites, IDomainEventBus bus, IDeviceAllowance? cupos = null)
     {
         _devices = devices;
         _bindings = bindings;
         _configurations = configurations;
         _events = events;
         _sites = sites;
+        _cupos = cupos;
         _bus = bus;
     }
 
@@ -46,6 +48,7 @@ public sealed class DeviceCommandService
         }
 
         await ValidarUbicacionAsync(siteId, zoneId, ct);
+        await RequireDeviceAllowanceAsync(siteId, ct);
 
         var device = Device.Register(externalCode, userId, siteId, zoneId, name, type, brand, model,
             DeviceEnums.ToConnectionProtocol(protocol));
@@ -100,6 +103,37 @@ public sealed class DeviceCommandService
             device.Status.ToString()));
 
         return await _devices.SaveAsync(device, ct);
+    }
+
+    /// <summary>
+    /// Comprueba que al local le queda cupo de dispositivos en su plan.
+    /// </summary>
+    /// <remarks>
+    /// <para>Cuenta los que no estan dados de baja (REMOVED): uno retirado deja
+    /// sitio libre, igual que un medidor desactivado.</para>
+    ///
+    /// <para>Sin adaptador de cupos, o sin plan detras del local, no se bloquea
+    /// nada, con el mismo criterio que medidores y locales.</para>
+    /// </remarks>
+    private async Task RequireDeviceAllowanceAsync(Guid siteId, CancellationToken ct)
+    {
+        if (_cupos is null)
+        {
+            return;
+        }
+
+        var cupo = await _cupos.DeviceAllowanceOfSiteAsync(siteId, ct);
+        if (cupo is null)
+        {
+            return;
+        }
+
+        if (await _devices.CountBySiteIdAsync(siteId, ct) >= cupo.DevicesIncluded)
+        {
+            throw AppException.Conflict(
+                $"the {cupo.PlanName} plan includes {cupo.DevicesIncluded} device(s) per site; "
+                + "change the plan to register another one");
+        }
     }
 
     /// <summary>Borrado logico: el dispositivo pasa a REMOVED y deja de listarse.</summary>

@@ -50,6 +50,41 @@ public class DeviceCommandServiceTests
 
     // -------------------------------------------------------------------- alta
 
+    private DeviceCommandService ServiceWithAllowance(int included, int installed)
+    {
+        var cupos = Substitute.For<IDeviceAllowance>();
+        cupos.DeviceAllowanceOfSiteAsync(SiteId, Arg.Any<CancellationToken>())
+            .Returns(new IDeviceAllowance.DeviceAllowance(included, "Básico"));
+        _devices.CountBySiteIdAsync(SiteId, Arg.Any<CancellationToken>()).Returns(installed);
+        return new DeviceCommandService(_devices, Substitute.For<IDeviceBindingRepository>(),
+            Substitute.For<IDeviceConfigurationRepository>(), Substitute.For<IDeviceEventRepository>(),
+            _sites, _bus, cupos);
+    }
+
+    [Fact]
+    public async Task RegisterAsync_SiteAtItsPlanAllowance_ThrowsConflictAndSavesNothing()
+    {
+        var service = ServiceWithAllowance(included: 10, installed: 10);
+
+        var error = await Assert.ThrowsAsync<AppException>(() => service.RegisterAsync("SM-0001",
+            UserId, SiteId, ZoneId, "Compressor submeter", "REFRIGERATION", null, null, "WIFI"));
+
+        Assert.Equal(ErrorCode.CONFLICT, error.Code);
+        Assert.Contains("10 device(s) per site", error.Message);
+        await _devices.DidNotReceive().SaveAsync(Arg.Any<Device>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RegisterAsync_SiteBelowItsPlanAllowance_Saves()
+    {
+        var service = ServiceWithAllowance(included: 10, installed: 9);
+
+        var device = await service.RegisterAsync("SM-0001", UserId, SiteId, ZoneId,
+            "Compressor submeter", "REFRIGERATION", null, null, "WIFI");
+
+        await _devices.Received(1).SaveAsync(device, Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task RegisterAsync_ActiveSiteAndOwnZone_SavesAndPublishesDeviceRegistered()
     {
