@@ -384,7 +384,8 @@ app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks
 // datos. Es el que hay que consultar para saber por que fallan los endpoints.
 app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
-    Predicate = check => check.Tags.Contains("ready")
+    Predicate = check => check.Tags.Contains("ready"),
+    ResponseWriter = Sems.Api.Shared.Health.HealthDiagnostics.WriteAsync
 }).AllowAnonymous();
 // /metrics para el monitoreo continuo del Cap. VII
 app.MapMetrics("/metrics").AllowAnonymous();

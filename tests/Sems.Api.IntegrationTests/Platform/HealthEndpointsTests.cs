@@ -111,6 +111,26 @@ public class HealthEndpointsWithoutSchemaTests : IClassFixture<UnpreparedSchemaS
     }
 
     [Fact]
+    public async Task HealthReady_SchemaMissing_SaysWhichCheckFailedAndWhy()
+    {
+        var response = await _client.GetAsync("/health/ready");
+
+        // Sin esto la respuesta era la palabra "Unhealthy" y la causa quedaba en
+        // los logs del proveedor, que no todo el equipo puede leer.
+        var cuerpo = await response.Content.ReadAsStringAsync();
+        using var json = System.Text.Json.JsonDocument.Parse(cuerpo);
+        var check = json.RootElement.GetProperty("checks").EnumerateArray().Single();
+        Assert.Equal("database", check.GetProperty("name").GetString());
+        Assert.Equal("Unhealthy", check.GetProperty("status").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(check.GetProperty("error").GetString()));
+
+        // El mensaje de la excepcion no sale: el endpoint es anonimo y ese texto
+        // puede llevar el host o el usuario de la base.
+        Assert.DoesNotContain("no such table", cuerpo, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("does not exist", cuerpo, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task TheEndpointsThatNeedTheSchema_FailWhileReadinessSaysSo()
     {
         // La prueba que ata las dos mitades: mientras un endpoint real falla,
