@@ -291,7 +291,11 @@ public class InsightEngineTests
         // El pico no se extrapola: el cargo lo fija el que ya ocurrio.
         Assert.Equal(110, proyeccion.EstimatedMaxDemandKw);
         // Diez dias medidos extrapolados a los dias del mes.
-        var factor = DateTime.DaysInMonth(DateTime.UtcNow.Year, DateTime.UtcNow.Month) / 10d;
+        // El mes es el de Lima, como en el motor. Calcularlo en UTC hacia fallar
+        // la prueba las cinco ultimas horas de cada mes cuya duracion no coincide
+        // con la del siguiente: en UTC ya es el mes nuevo y en Lima todavia no.
+        var hoyEnLima = DateTime.UtcNow.AddHours(-5);
+        var factor = DateTime.DaysInMonth(hoyEnLima.Year, hoyEnLima.Month) / 10d;
         Assert.Equal(Math.Round(200 * factor, 2), proyeccion.EstimatedKwhPeak);
         Assert.Equal(Math.Round(800 * factor, 2), proyeccion.EstimatedKwhOffPeak);
         // Con diez dias medidos el margen declarado es del 10 %.
