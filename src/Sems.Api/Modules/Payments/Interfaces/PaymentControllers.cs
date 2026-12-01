@@ -52,7 +52,8 @@ public sealed class PaymentController : ControllerBase
 
         var session = await _commands.CreateCheckoutSessionAsync(User.MustBeSelf(request.UserId),
             subscriptionId, request.PlanName, request.Amount, request.Currency,
-            request.SuccessUrl, request.CancelUrl);
+            request.SuccessUrl, request.CancelUrl,
+            Guid.TryParse(request.PlanId, out var plan) ? plan : null);
 
         return new CheckoutSessionResponse(session.SessionId, session.Url);
     }

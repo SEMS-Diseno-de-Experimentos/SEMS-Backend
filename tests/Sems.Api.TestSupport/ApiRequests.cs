@@ -152,8 +152,9 @@ public static class ApiRequests
 
         var suscripciones = await (await client.GetAsync($"/api/v1/subscriptions/users/{userId}"))
             .ExpectAsync(HttpStatusCode.OK);
+        // Una cuenta nueva arranca en prueba gratis; la pagada tambien vale.
         var vigente = suscripciones.EnumerateArray()
-            .First(s => s.Text("Status") == "ACTIVE");
+            .First(s => s.Text("Status") is "ACTIVE" or "TRIAL");
 
         // Idempotente: hay escenarios que preparan varios locales y cada
         // preparacion no tiene por que saber si otra ya cambio el plan.
@@ -162,10 +163,30 @@ public static class ApiRequests
             return;
         }
 
-        await (await client.PatchJsonAsync(
-                $"/api/v1/subscriptions/{vigente.Text("SubscriptionID")}/change-plan",
-                new { new_plan_id = sinTope.Text("PlanID") }))
-            .ExpectAsync(HttpStatusCode.OK);
+        await client.PayForPlanAsync(userId, Guid.Parse(vigente.Text("SubscriptionID")),
+            Guid.Parse(sinTope.Text("PlanID")), sinTope.Number("Price"));
+    }
+
+    /// <summary>
+    /// Paga un plan como en la vida real: Stripe confirma el checkout con un
+    /// webhook firmado y es ese aviso el que cambia el plan.
+    /// </summary>
+    /// <remarks>
+    /// Antes las pruebas subian de plan con change-plan, que no cobraba: era el
+    /// mismo agujero por el que cualquiera podia darse Enterprise gratis.
+    /// </remarks>
+    public static async Task PayForPlanAsync(this HttpClient client, Guid userId,
+        Guid? subscriptionId, Guid planId, decimal price)
+    {
+        var payload = StripeEventSigner.CheckoutSessionCompleted($"evt_test_{Guid.NewGuid():N}",
+            userId, subscriptionId, (long)Math.Round(price * 100), planId: planId);
+        var respuesta = await client.SendAsync(
+            StripeEventSigner.WebhookRequest(payload, StripeEventSigner.Sign(payload)));
+        if (!respuesta.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"el webhook de checkout devolvio {(int)respuesta.StatusCode}");
+        }
     }
 
     public static Task<HttpResponseMessage> PostZoneAsync(this HttpClient client, Guid siteId,

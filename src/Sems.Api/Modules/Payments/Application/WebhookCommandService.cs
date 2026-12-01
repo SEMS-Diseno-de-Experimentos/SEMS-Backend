@@ -82,8 +82,9 @@ public sealed class WebhookCommandService
 
         Guid? subscriptionId = Guid.TryParse(evt.CheckoutSubscriptionId, out var sub) ? sub : null;
 
+        Guid? planId = Guid.TryParse(evt.CheckoutPlanId, out var plan) ? plan : null;
         await _paymentCommands.RecordCheckoutPaymentAsync(userId, subscriptionId,
-            evt.CheckoutAmount ?? 0.0, evt.CheckoutCurrency, evt.StripePaymentIntentId, ct);
+            evt.CheckoutAmount ?? 0.0, evt.CheckoutCurrency, evt.StripePaymentIntentId, planId, ct);
     }
 
     /// <summary>Cambio de estado de un cobro iniciado desde la aplicacion.</summary>

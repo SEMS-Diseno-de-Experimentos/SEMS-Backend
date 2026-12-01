@@ -60,14 +60,15 @@ public sealed class SubscriptionController : ControllerBase
         return SubscriptionResource.From(suscripcion);
     }
 
-    /// <summary>Creates a subscription.</summary>
+    /// <summary>Starts the account's free trial on the entry plan.</summary>
+    /// <remarks>Los planes pagados entran por el checkout, no por aqui.</remarks>
     [HttpPost("subscriptions")]
     public async Task<ActionResult<SubscriptionResource>> Create(
         [FromBody] CreateSubscriptionRequest request)
     {
         // Suscribirse a nombre de otro le cargaria el plan a quien no lo pidio.
         User.MustBeSelf(request.UserId);
-        var subscription = await _service.CreateAsync(request.UserId, Guid.Parse(request.PlanId), null);
+        var subscription = await _service.StartTrialAsync(request.UserId, Guid.Parse(request.PlanId));
         return StatusCode(StatusCodes.Status201Created, SubscriptionResource.From(subscription));
     }
 

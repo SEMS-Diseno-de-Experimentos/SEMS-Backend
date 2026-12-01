@@ -70,8 +70,10 @@ public static class SubscriptionResources
         [property: JsonPropertyName("StripeSubscriptionID")] string? StripeSubscriptionId,
         [property: JsonPropertyName("CreatedAt")] DateTime CreatedAt)
     {
+        // Estado efectivo: una prueba vencida sale como EXPIRED aunque en la
+        // base siga como TRIAL (vence por el paso del tiempo, no por escritura).
         public static SubscriptionResource From(Subscription s) => new(s.SubscriptionId.ToString(),
-            s.UserId, s.PlanId.ToString(), s.Status.ToString(), s.StartDate, s.EndDate,
+            s.UserId, s.PlanId.ToString(), s.EffectiveStatus(DateTime.UtcNow).ToString(), s.StartDate, s.EndDate,
             s.StripeSubscriptionId, s.CreatedAt);
     }
 }

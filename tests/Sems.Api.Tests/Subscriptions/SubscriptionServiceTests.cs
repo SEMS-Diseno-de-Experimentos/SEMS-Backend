@@ -38,27 +38,120 @@ public class SubscriptionServiceTests
         return subscription;
     }
 
-    [Fact]
-    public async Task CreateAsync_ExistingPlan_StartsActiveAndPublishesSubscriptionChanged()
+    private SubscriptionPlan ConEntrada()
     {
+        var basico = SubscriptionPlan.Create("Básico", null, 29.90, "PEN", "monthly");
+        _plans.FindByIdAsync(basico.PlanId, Arg.Any<CancellationToken>()).Returns(basico);
+        _plans.FindAllActiveAsync(Arg.Any<CancellationToken>())
+            .Returns(new List<SubscriptionPlan> { basico, _pro });
+        _subscriptions.FindByUserIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new List<Subscription>());
+        return basico;
+    }
+
+    // ----------------------------------------------------------------- prueba
+
+    [Fact]
+    public async Task StartTrialAsync_EntryPlan_StartsAThirtyDayTrial()
+    {
+        var basico = ConEntrada();
         var userId = Guid.NewGuid();
 
-        var subscription = await _service.CreateAsync(userId.ToString(), _pro.PlanId, null);
+        var subscription = await _service.StartTrialAsync(userId.ToString(), basico.PlanId);
 
-        Assert.Equal(SubscriptionStatus.ACTIVE, subscription.Status);
-        await _subscriptions.Received(1).SaveAsync(subscription, Arg.Any<CancellationToken>());
-        _bus.Received(1).Publish(Arg.Is<DomainEvents.SubscriptionChanged>(e =>
-            e.UserId == userId && e.PlanName == "Pro" && e.Status == "ACTIVE"));
+        Assert.Equal(SubscriptionStatus.TRIAL, subscription.Status);
+        Assert.Equal(30, (subscription.EndDate!.Value - subscription.StartDate).TotalDays, 3);
+        _bus.Received(1).Publish(Arg.Is<DomainEvents.SubscriptionChanged>(e => e.UserId == userId));
     }
 
     [Fact]
-    public async Task CreateAsync_UnknownPlan_ThrowsNotFound()
+    public async Task StartTrialAsync_PaidPlan_IsRefused()
+    {
+        // Antes este camino creaba una suscripcion activa a cualquier plan sin cobrar.
+        ConEntrada();
+
+        var error = await Assert.ThrowsAsync<AppException>(
+            () => _service.StartTrialAsync(Guid.NewGuid().ToString(), _pro.PlanId));
+
+        Assert.Equal(ErrorCode.CONFLICT, error.Code);
+        await _subscriptions.DidNotReceive().SaveAsync(Arg.Any<Subscription>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task StartTrialAsync_SecondTrial_IsRefused()
+    {
+        var basico = ConEntrada();
+        _subscriptions.FindByUserIdAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new List<Subscription> { Subscription.StartTrial("u", basico.PlanId) });
+
+        var error = await Assert.ThrowsAsync<AppException>(
+            () => _service.StartTrialAsync("u", basico.PlanId));
+
+        Assert.Equal(ErrorCode.CONFLICT, error.Code);
+    }
+
+    // ------------------------------------------------------------------ pago
+
+    [Fact]
+    public async Task ActivatePaidAsync_TrialAccount_MovesToThePaidPlanAndEndsTheTrial()
+    {
+        var basico = ConEntrada();
+        var prueba = Subscription.StartTrial("u", basico.PlanId);
+        _subscriptions.FindByUserIdAsync("u", Arg.Any<CancellationToken>())
+            .Returns(new List<Subscription> { prueba });
+
+        var pagada = await _service.ActivatePaidAsync("u", prueba.SubscriptionId, _pro.PlanId);
+
+        Assert.Same(prueba, pagada);
+        Assert.Equal(SubscriptionStatus.ACTIVE, pagada.Status);
+        Assert.Equal(_pro.PlanId, pagada.PlanId);
+        Assert.Null(pagada.EndDate);
+    }
+
+    [Fact]
+    public async Task ActivatePaidAsync_UnknownPlan_ThrowsNotFound()
     {
         var error = await Assert.ThrowsAsync<AppException>(
-            () => _service.CreateAsync(Guid.NewGuid().ToString(), Guid.NewGuid(), null));
+            () => _service.ActivatePaidAsync("u", null, Guid.NewGuid()));
 
         Assert.Equal(ErrorCode.NOT_FOUND, error.Code);
-        await _subscriptions.DidNotReceive().SaveAsync(Arg.Any<Subscription>(), Arg.Any<CancellationToken>());
+    }
+
+    // --------------------------------------------------------- cambio de plan
+
+    [Fact]
+    public async Task ChangePlanAsync_UpgradeWithoutPaying_IsRefused()
+    {
+        var basico = ConEntrada();
+        var subscription = Stored(s => s.ActivatePaid(basico.PlanId));
+
+        var error = await Assert.ThrowsAsync<AppException>(
+            () => _service.ChangePlanAsync(subscription.SubscriptionId, _pro.PlanId));
+
+        Assert.Equal(ErrorCode.CONFLICT, error.Code);
+    }
+
+    [Fact]
+    public async Task ChangePlanAsync_DowngradeFromAPaidPlan_IsAllowed()
+    {
+        var basico = ConEntrada();
+        var subscription = Stored();
+
+        var cambiada = await _service.ChangePlanAsync(subscription.SubscriptionId, basico.PlanId);
+
+        Assert.Equal(basico.PlanId, cambiada.PlanId);
+    }
+
+    [Fact]
+    public async Task ChangePlanAsync_DuringTheTrial_IsRefused()
+    {
+        var basico = ConEntrada();
+        var subscription = Stored(s => s.MoveToTrial(_pro.PlanId));
+
+        var error = await Assert.ThrowsAsync<AppException>(
+            () => _service.ChangePlanAsync(subscription.SubscriptionId, basico.PlanId));
+
+        Assert.Equal(ErrorCode.CONFLICT, error.Code);
     }
 
     [Fact]
@@ -103,5 +196,30 @@ public class SubscriptionServiceTests
             () => _service.ChangePlanAsync(subscription.SubscriptionId, Guid.NewGuid()));
 
         Assert.Equal(ErrorCode.NOT_FOUND, error.Code);
+    }
+}
+
+/// <summary>Ciclo de la prueba gratis en la propia suscripcion.</summary>
+public class SubscriptionTrialTests
+{
+    [Fact]
+    public void Trial_BeforeItsEnd_IsInForce()
+    {
+        var prueba = Subscription.StartTrial("u", Guid.NewGuid());
+
+        Assert.True(prueba.IsInForce(DateTime.UtcNow.AddDays(29)));
+        Assert.Equal(SubscriptionStatus.TRIAL, prueba.EffectiveStatus(DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void Trial_AfterItsEnd_ReadsAsExpiredWithoutAnyWrite()
+    {
+        var prueba = Subscription.StartTrial("u", Guid.NewGuid());
+        var despues = DateTime.UtcNow.AddDays(31);
+
+        Assert.False(prueba.IsInForce(despues));
+        Assert.True(prueba.TrialEnded(despues));
+        Assert.Equal(SubscriptionStatus.EXPIRED, prueba.EffectiveStatus(despues));
+        Assert.Equal(SubscriptionStatus.TRIAL, prueba.Status);
     }
 }
