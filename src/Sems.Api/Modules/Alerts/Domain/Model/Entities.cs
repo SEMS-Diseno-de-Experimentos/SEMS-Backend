@@ -85,6 +85,12 @@ public class Alert
     public string? AlertType { get; private set; }
     public string? Title { get; private set; }
     public string? Message { get; private set; }
+
+    /// <summary>Titulo en espanol, para la interfaz en es-419. Null en alertas antiguas.</summary>
+    public string? TitleEs { get; private set; }
+
+    /// <summary>Mensaje en espanol. Null en alertas antiguas.</summary>
+    public string? MessageEs { get; private set; }
     public string? Severity { get; private set; }
     public string Status { get; private set; } = StatusActive;
     public DateTime TriggeredAt { get; private set; }
@@ -145,6 +151,20 @@ public class Alert
         alerta.MeasuredKw = measuredKw;
         alerta.ContractedKw = contractedKw;
         return alerta;
+    }
+
+    /// <summary>
+    /// Guarda la version en espanol del aviso.
+    /// </summary>
+    /// <remarks>
+    /// El aviso se redacta al llegar la lectura, cuando no hay peticion de la
+    /// que sacar el idioma. Por eso se guardan las dos versiones y el cliente
+    /// muestra la del idioma que eligio la persona.
+    /// </remarks>
+    public void Traducir(string tituloEs, string mensajeEs)
+    {
+        TitleEs = tituloEs;
+        MessageEs = mensajeEs;
     }
 
     /// <summary>Al pasar a resuelta se sella la fecha si el cliente no la envio.</summary>

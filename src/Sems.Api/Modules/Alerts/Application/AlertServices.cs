@@ -151,6 +151,10 @@ public sealed class AlertCommandService
 
             var alerta = Alert.RaiseDemand(regla.UserId, regla.SiteId, titulo, mensaje, severidad,
                 demandaKw, regla.ContractedPowerKw);
+            var (tituloEs, mensajeEs) = accionable
+                ? DemandAlertText.AccionableEs(regla, nivel, demandaKw, carga!)
+                : DemandAlertText.ActualEs(regla, nivel, demandaKw);
+            alerta.Traducir(tituloEs, mensajeEs);
 
             // Igual que el resto de alertas: el correo lo envia quien escucha
             // este evento. Sin el, la alerta se guardaba pero nadie se enteraba.
@@ -236,10 +240,15 @@ public sealed class AlertCommandService
 
     public async Task<Alert> CreateAlertAsync(Guid userId, Guid? deviceId, Guid? thresholdId,
         Guid? inactivityRuleId, string? alertType, string? title, string? message, string? severity,
-        string? status, DateTime? triggeredAt, CancellationToken ct = default)
+        string? status, DateTime? triggeredAt, CancellationToken ct = default,
+        string? titleEs = null, string? messageEs = null)
     {
         var alert = Alert.Raise(userId, deviceId, thresholdId, inactivityRuleId, alertType, title,
             message, severity, status, triggeredAt);
+        if (titleEs is not null && messageEs is not null)
+        {
+            alert.Traducir(titleEs, messageEs);
+        }
 
         // El envio del correo lo dispara este evento, no una llamada directa:
         // asi la alerta se guarda aunque el servidor de correo este caido.

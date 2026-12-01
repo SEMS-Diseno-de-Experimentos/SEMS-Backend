@@ -15,6 +15,8 @@ public sealed class AlertConfig : IEntityTypeConfiguration<Alert>
         b.Property(a => a.AlertType).HasMaxLength(80);
         b.Property(a => a.Title).HasMaxLength(200);
         b.Property(a => a.Message).HasColumnType("text");
+        b.Property(a => a.TitleEs).HasMaxLength(200);
+        b.Property(a => a.MessageEs).HasColumnType("text");
         b.Property(a => a.Severity).HasMaxLength(20);
         b.Property(a => a.Status).HasMaxLength(20);
         b.HasIndex(a => a.UserId);
