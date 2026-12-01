@@ -9,7 +9,10 @@ public enum SubscriptionStatus
     INACTIVE,
     CANCELLED,
     PENDING_RENEWAL,
-    EXPIRED
+    EXPIRED,
+
+    /// <summary>Prueba gratis: rige hasta <c>EndDate</c> sin haber pagado.</summary>
+    TRIAL
 }
 
 public static class SubscriptionStatusExtensions
@@ -172,6 +175,75 @@ public class Subscription
 
     private Subscription()
     {
+    }
+
+    /// <summary>Dias de prueba gratis con que arranca toda cuenta nueva.</summary>
+    public const int TrialDays = 30;
+
+    /// <summary>
+    /// Suscripcion de prueba: el plan rige gratis hasta la fecha de fin.
+    /// </summary>
+    /// <remarks>
+    /// La pantalla de registro prometia "30 dias de prueba gratis" y el backend
+    /// no tenia prueba: toda cuenta quedaba con el plan de entrada activo para
+    /// siempre, sin pagar. Ahora la prueba tiene fecha de fin y, al vencer, la
+    /// cuenta sigue viendo sus datos pero no puede dar de alta locales,
+    /// medidores ni equipos hasta elegir un plan.
+    /// </remarks>
+    public static Subscription StartTrial(string userId, Guid planId, int days = TrialDays)
+    {
+        var now = DateTime.UtcNow;
+        return new Subscription
+        {
+            SubscriptionId = Guid.NewGuid(),
+            UserId = userId,
+            PlanId = planId,
+            Status = SubscriptionStatus.TRIAL,
+            StartDate = now,
+            EndDate = now.AddDays(days),
+            CreatedAt = now
+        };
+    }
+
+    /// <summary>La prueba ya termino y nadie pago.</summary>
+    public bool TrialEnded(DateTime now) =>
+        Status == SubscriptionStatus.TRIAL && EndDate is { } fin && fin <= now;
+
+    /// <summary>Si el plan rige ahora: pagado, o en prueba todavia vigente.</summary>
+    public bool IsInForce(DateTime now) =>
+        Status == SubscriptionStatus.ACTIVE
+        || (Status == SubscriptionStatus.TRIAL && !TrialEnded(now));
+
+    /// <summary>
+    /// Estado que se publica: una prueba vencida se informa como EXPIRED aunque
+    /// en la base siga como TRIAL, porque vence por el paso del tiempo y no por
+    /// una escritura.
+    /// </summary>
+    public SubscriptionStatus EffectiveStatus(DateTime now) =>
+        TrialEnded(now) ? SubscriptionStatus.EXPIRED : Status;
+
+    /// <summary>
+    /// Pasa a un plan pagado. Lo llama la confirmacion del cobro, no el cliente.
+    /// </summary>
+    /// <remarks>
+    /// El periodo arranca hoy: la renovacion se cuenta desde el pago, no desde
+    /// que se creo la cuenta.
+    /// </remarks>
+    public void ActivatePaid(Guid planId)
+    {
+        PlanId = planId;
+        Status = SubscriptionStatus.ACTIVE;
+        StartDate = DateTime.UtcNow;
+        EndDate = null;
+    }
+
+    /// <summary>Pone la suscripcion en prueba sobre otro plan.</summary>
+    public void MoveToTrial(Guid planId, int days = TrialDays)
+    {
+        PlanId = planId;
+        Status = SubscriptionStatus.TRIAL;
+        StartDate = DateTime.UtcNow;
+        EndDate = StartDate.AddDays(days);
     }
 
     public static Subscription Start(string userId, Guid planId, string? stripeSubscriptionId)

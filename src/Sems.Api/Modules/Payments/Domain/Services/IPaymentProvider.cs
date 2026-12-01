@@ -38,7 +38,8 @@ public sealed record PaymentIntentResult(string? Id, string? Status);
 
 /// <summary>Solicitud de sesion de pago alojada por Stripe (Stripe Checkout).</summary>
 public sealed record CreateCheckoutSessionRequest(string? UserId, string? SubscriptionId,
-    string? PlanName, double Amount, string? Currency, string SuccessUrl, string CancelUrl);
+    string? PlanName, double Amount, string? Currency, string SuccessUrl, string CancelUrl,
+    string? PlanId = null);
 
 public sealed record CheckoutSessionResult(string? SessionId, string? Url);
 
@@ -46,7 +47,19 @@ public sealed record CheckoutSessionResult(string? SessionId, string? Url);
 public sealed record ProviderWebhookEvent(string ProviderEventId, string EventType, string Payload,
     string? StripePaymentIntentId, string? PaymentStatus, string? CheckoutSessionId,
     string? CheckoutUserId, string? CheckoutSubscriptionId, double? CheckoutAmount,
-    string? CheckoutCurrency);
+    string? CheckoutCurrency, string? CheckoutPlanId = null);
+
+/// <summary>
+/// Precio de un plan del catalogo. Puerto hacia suscripciones: el cobro de un
+/// plan lo fija el servidor, no el monto que manda el navegador.
+/// </summary>
+public interface IPlanCatalog
+{
+    public sealed record PlanPrice(Guid PlanId, string Name, double Price, string Currency);
+
+    /// <summary>El plan si existe y se vende; null si no.</summary>
+    Task<PlanPrice?> PlanForSaleAsync(Guid planId, CancellationToken ct = default);
+}
 
 /// <summary>
 /// Traduce el vocabulario de estados de Stripe al del dominio.

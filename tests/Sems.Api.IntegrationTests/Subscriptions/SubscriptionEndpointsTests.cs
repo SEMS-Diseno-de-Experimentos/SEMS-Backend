@@ -1,5 +1,9 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Sems.Api.Modules.Subscriptions.Domain.Model;
+using Sems.Api.Shared.Persistence;
 using Sems.Api.TestSupport;
 
 namespace Sems.Api.IntegrationTests.Subscriptions;
@@ -66,20 +70,33 @@ public class SubscriptionEndpointsTests : IClassFixture<SemsApiFactory>
         }
     }
 
+    private static async Task<JsonElement> PruebaAsync(TestUser user) =>
+        Assert.Single((await (await user.Client.GetAsync($"/api/v1/subscriptions/users/{user.UserId}"))
+            .ExpectAsync(HttpStatusCode.OK)).EnumerateArray());
+
     [Fact]
-    public async Task Create_SnakeCaseRequest_Returns201WithPascalCaseResponse()
+    public async Task Create_PaidPlanWithoutPaying_Returns409()
     {
+        // Antes creaba una suscripcion activa a Pro sin cobrar nada.
         var user = await _factory.CreateUserAsync();
         var pro = await PlanAsync(user.Client, "Pro");
 
         var response = await user.Client.PostJsonAsync("/api/v1/subscriptions",
             new { user_id = user.UserId.ToString(), plan_id = pro.Text("PlanID") });
 
-        var subscription = await response.ExpectAsync(HttpStatusCode.Created);
-        Assert.Equal("ACTIVE", subscription.Text("Status"));
-        Assert.Equal(pro.Text("PlanID"), subscription.Text("PlanID"));
-        Assert.Equal(user.UserId.ToString(), subscription.Text("UserID"));
-        Assert.False(subscription.TryGetProperty("subscription_id", out _));
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_SecondTrial_Returns409()
+    {
+        var user = await _factory.CreateUserAsync();
+        var basico = await PlanAsync(user.Client, "Básico");
+
+        var response = await user.Client.PostJsonAsync("/api/v1/subscriptions",
+            new { user_id = user.UserId.ToString(), plan_id = basico.Text("PlanID") });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
     }
 
     [Fact]
@@ -94,14 +111,25 @@ public class SubscriptionEndpointsTests : IClassFixture<SemsApiFactory>
     }
 
     [Fact]
+    public async Task ChangePlan_UpgradeWithoutPaying_Returns409()
+    {
+        var user = await _factory.CreateUserAsync();
+        var enterprise = await PlanAsync(user.Client, "Enterprise");
+        var prueba = await PruebaAsync(user);
+
+        var response = await user.Client.PatchJsonAsync(
+            $"/api/v1/subscriptions/{prueba.Text("SubscriptionID")}/change-plan",
+            new { new_plan_id = enterprise.Text("PlanID") });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal("TRIAL", (await PruebaAsync(user)).Text("Status"));
+    }
+
+    [Fact]
     public async Task Cancel_Twice_SecondReturns409()
     {
         var user = await _factory.CreateUserAsync();
-        var pro = await PlanAsync(user.Client, "Pro");
-        var subscription = await (await user.Client.PostJsonAsync("/api/v1/subscriptions",
-                new { user_id = user.UserId.ToString(), plan_id = pro.Text("PlanID") }))
-            .ExpectAsync(HttpStatusCode.Created);
-        var url = $"/api/v1/subscriptions/{subscription.Text("SubscriptionID")}/cancel";
+        var url = $"/api/v1/subscriptions/{(await PruebaAsync(user)).Text("SubscriptionID")}/cancel";
 
         var first = await user.Client.PatchAsync(url, null);
         var second = await user.Client.PatchAsync(url, null);
@@ -112,16 +140,53 @@ public class SubscriptionEndpointsTests : IClassFixture<SemsApiFactory>
     }
 
     [Fact]
-    public async Task Register_NewAccount_IsSubscribedToTheEntryPlan()
+    public async Task Register_NewAccount_StartsAThirtyDayTrialOnTheEntryPlan()
     {
         var user = await _factory.CreateUserAsync();
         var basico = await PlanAsync(user.Client, "Básico");
 
-        var subscriptions = await (await user.Client.GetAsync($"/api/v1/subscriptions/users/{user.UserId}"))
-            .ExpectAsync(HttpStatusCode.OK);
+        var subscription = await PruebaAsync(user);
 
-        var subscription = Assert.Single(subscriptions.EnumerateArray());
         Assert.Equal(basico.Text("PlanID"), subscription.Text("PlanID"));
-        Assert.Equal("ACTIVE", subscription.Text("Status"));
+        Assert.Equal("TRIAL", subscription.Text("Status"));
+        var dias = (subscription.GetProperty("EndDate").GetDateTime()
+                    - subscription.GetProperty("StartDate").GetDateTime()).TotalDays;
+        Assert.Equal(30, dias, 3);
+        // Formato del recurso: PascalCase, como el resto del modulo.
+        Assert.False(subscription.TryGetProperty("subscription_id", out _));
+    }
+
+    // ------------------------------------------------- al vencer la prueba
+
+    private async Task VencerPruebaAsync(TestUser user)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SemsDbContext>();
+        await db.Set<Subscription>().Where(s => s.UserId == user.UserId.ToString())
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.EndDate, DateTime.UtcNow.AddMinutes(-1)));
+    }
+
+    [Fact]
+    public async Task TrialEnded_ReadsAsExpiredAndBlocksNewSitesUntilAPlanIsPaid()
+    {
+        var user = await _factory.CreateUserAsync();
+        var organizacion = await user.Client.CreateOrganizationAsync(user.UserId);
+        var orgId = Guid.Parse(organizacion.Text("organization_id"));
+        await VencerPruebaAsync(user);
+
+        Assert.Equal("EXPIRED", (await PruebaAsync(user)).Text("Status"));
+        var bloqueado = await user.Client.PostSiteAsync(orgId, "S-VENCIDA");
+        Assert.Equal(HttpStatusCode.Conflict, bloqueado.StatusCode);
+        Assert.Contains("free trial (ended)", (await bloqueado.ReadJsonAsync()).Text("message"));
+
+        // Paga Básico por el checkout y puede seguir.
+        var basico = await PlanAsync(user.Client, "Básico");
+        await user.Client.PayForPlanAsync(user.UserId,
+            Guid.Parse((await PruebaAsync(user)).Text("SubscriptionID")),
+            Guid.Parse(basico.Text("PlanID")), basico.Number("Price"));
+
+        Assert.Equal("ACTIVE", (await PruebaAsync(user)).Text("Status"));
+        Assert.Equal(HttpStatusCode.Created,
+            (await user.Client.PostSiteAsync(orgId, "S-PAGADA")).StatusCode);
     }
 }

@@ -146,7 +146,9 @@ public sealed class StripePaymentAdapter : IPaymentProvider
                 Metadata = new Dictionary<string, string>
                 {
                     ["user_id"] = request.UserId ?? string.Empty,
-                    ["subscription_id"] = request.SubscriptionId ?? string.Empty
+                    ["subscription_id"] = request.SubscriptionId ?? string.Empty,
+                    // Viaja con el cobro para que el webhook sepa que plan aplicar.
+                    ["plan_id"] = request.PlanId ?? string.Empty
                 }
             };
 
@@ -187,7 +189,8 @@ public sealed class StripePaymentAdapter : IPaymentProvider
             return new ProviderWebhookEvent(stripeEvent.Id, stripeEvent.Type, payload,
                 session.PaymentIntentId, "succeeded", session.Id,
                 metadata.GetValueOrDefault("user_id"),
-                metadata.GetValueOrDefault("subscription_id"), amount, session.Currency);
+                metadata.GetValueOrDefault("subscription_id"), amount, session.Currency,
+                metadata.GetValueOrDefault("plan_id"));
         }
 
         if (data is PaymentIntent intent)

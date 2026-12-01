@@ -31,15 +31,16 @@ public class SubscriptionPaymentFlowTests : IClassFixture<SemsApiFactory>
         var pro = plans.EnumerateArray().Single(p => p.Text("Name") == "Pro");
         Assert.Equal(79.90m, pro.Number("Price"));
 
-        // US41: se suscribe al plan Pro.
-        var subscription = await (await user.Client.PostJsonAsync("/api/v1/subscriptions",
-                new { user_id = user.UserId.ToString(), plan_id = pro.Text("PlanID") }))
-            .ExpectAsync(HttpStatusCode.Created);
-        var subscriptionId = Guid.Parse(subscription.Text("SubscriptionID"));
+        // La cuenta nace con la prueba gratis de 30 dias en el plan de entrada.
+        var prueba = Assert.Single((await (await user.Client.GetAsync(
+            $"/api/v1/subscriptions/users/{user.UserId}")).ExpectAsync(HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal("TRIAL", prueba.Text("Status"));
+        var subscriptionId = Guid.Parse(prueba.Text("SubscriptionID"));
 
-        // TS08: Stripe confirma el checkout con un evento firmado...
+        // US41: elige Pro. TS08: Stripe confirma el checkout con un evento firmado...
         var payload = StripeEventSigner.CheckoutSessionCompleted($"evt_test_{Guid.NewGuid():N}",
-            user.UserId, subscriptionId, amountTotalCents: 7990);
+            user.UserId, subscriptionId, amountTotalCents: 7990,
+            planId: Guid.Parse(pro.Text("PlanID")));
         var first = await (await webhook.SendAsync(
                 StripeEventSigner.WebhookRequest(payload, StripeEventSigner.Sign(payload))))
             .ExpectAsync(HttpStatusCode.OK);
@@ -50,6 +51,12 @@ public class SubscriptionPaymentFlowTests : IClassFixture<SemsApiFactory>
                 StripeEventSigner.WebhookRequest(payload, StripeEventSigner.Sign(payload))))
             .ExpectAsync(HttpStatusCode.OK);
         Assert.False(resent.GetProperty("processed").GetBoolean());
+
+        // ... y es ese aviso, no el navegador, el que deja la cuenta en Pro pagado.
+        var pagada = Assert.Single((await (await user.Client.GetAsync(
+            $"/api/v1/subscriptions/users/{user.UserId}")).ExpectAsync(HttpStatusCode.OK)).EnumerateArray());
+        Assert.Equal("ACTIVE", pagada.Text("Status"));
+        Assert.Equal(pro.Text("PlanID"), pagada.Text("PlanID"));
 
         // Un unico pago procesado de S/ 79.90, asociado a la suscripcion.
         var payments = await (await user.Client.GetAsync($"/api/v1/payments/user/{user.UserId}"))

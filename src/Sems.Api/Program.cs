@@ -151,6 +151,7 @@ builder.Services.AddScoped<ISubscriptionRepository, SubscriptionRepository>();
 builder.Services.AddSingleton<SubscriptionManager>();
 builder.Services.AddScoped<SubscriptionService>();
 builder.Services.AddScoped<PlanSeeder>();
+builder.Services.AddScoped<Sems.Api.Modules.Subscriptions.Infrastructure.RetiredPlanSubscriptions>();
 
 // Organizaciones: la empresa, sus locales, las zonas de cada local y quien
 // tiene acceso a que. Es el nivel que sustituye a la vivienda del segmento
@@ -169,6 +170,9 @@ builder.Services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
 builder.Services.AddSingleton<IPaymentProvider, StripePaymentAdapter>();
 builder.Services.AddSingleton<PaymentStatusMapper>();
 builder.Services.AddScoped<PaymentCommandService>();
+// El precio de un plan lo pone el catalogo, no el monto que manda el navegador.
+builder.Services.AddScoped<Sems.Api.Modules.Payments.Domain.Services.IPlanCatalog,
+    Sems.Api.Modules.Payments.Infrastructure.SubscriptionsPlanCatalog>();
 builder.Services.AddScoped<PaymentMethodCommandService>();
 builder.Services.AddScoped<PaymentQueryService>();
 builder.Services.AddScoped<WebhookCommandService>();
@@ -210,6 +214,7 @@ builder.Services.AddScoped<AccountRecoveryService>();
 // Cada uno reemplaza a un consumidor de un topic de Kafka.
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserRegistered>, UserRegisteredHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserRegistered>, Sems.Api.Modules.Subscriptions.Infrastructure.SubscriptionUserRegisteredHandler>();
+builder.Services.AddScoped<IDomainEventHandler<DomainEvents.PlanPurchased>, Sems.Api.Modules.Subscriptions.Infrastructure.PlanPurchasedHandler>();
 // Baja de cuenta: cada modulo retira lo que es de la persona.
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserDeleted>, Sems.Api.Modules.Subscriptions.Infrastructure.SubscriptionUserDeletedHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserDeleted>, Sems.Api.Modules.Organizations.Infrastructure.OrganizationsUserDeletedHandler>();
@@ -483,6 +488,7 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     try
     {
         await services.GetRequiredService<PlanSeeder>().SeedAsync();
+        await services.GetRequiredService<Sems.Api.Modules.Subscriptions.Infrastructure.RetiredPlanSubscriptions>().MoveToTrialAsync();
     }
     catch (Exception ex)
     {

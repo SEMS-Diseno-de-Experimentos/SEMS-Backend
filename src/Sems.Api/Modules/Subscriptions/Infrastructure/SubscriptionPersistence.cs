@@ -89,6 +89,9 @@ public sealed class PlanRepository : IPlanRepository
     public Task<List<SubscriptionPlan>> FindAllActiveAsync(CancellationToken ct = default) =>
         _db.Set<SubscriptionPlan>().Where(p => p.Active).OrderBy(p => p.Price).ToListAsync(ct);
 
+    public Task<List<SubscriptionPlan>> FindAllAsync(CancellationToken ct = default) =>
+        _db.Set<SubscriptionPlan>().OrderBy(p => p.Price).ToListAsync(ct);
+
     public async Task<long> CountAsync(CancellationToken ct = default) =>
         await _db.Set<SubscriptionPlan>().LongCountAsync(ct);
 }
@@ -111,6 +114,9 @@ public sealed class SubscriptionRepository : ISubscriptionRepository
     public Task<List<Subscription>> FindByUserIdAsync(string userId, CancellationToken ct = default) =>
         _db.Set<Subscription>().Where(s => s.UserId == userId)
             .OrderByDescending(s => s.CreatedAt).ToListAsync(ct);
+
+    public Task<List<Subscription>> FindByPlanIdAsync(Guid planId, CancellationToken ct = default) =>
+        _db.Set<Subscription>().Where(s => s.PlanId == planId).ToListAsync(ct);
 
     public Task<Subscription?> FindByStripeSubscriptionIdAsync(string stripeSubscriptionId,
         CancellationToken ct = default) =>

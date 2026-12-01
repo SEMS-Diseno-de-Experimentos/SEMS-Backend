@@ -35,7 +35,7 @@ public static class StripeEventSigner
     /// </summary>
     public static string CheckoutSessionCompleted(string eventId, Guid userId,
         Guid? subscriptionId, long amountTotalCents, string currency = "pen",
-        string? paymentIntentId = null)
+        string? paymentIntentId = null, Guid? planId = null)
     {
         var evt = new Dictionary<string, object?>
         {
@@ -63,7 +63,8 @@ public static class StripeEventSigner
                     ["metadata"] = new Dictionary<string, string>
                     {
                         ["user_id"] = userId.ToString(),
-                        ["subscription_id"] = subscriptionId?.ToString() ?? string.Empty
+                        ["subscription_id"] = subscriptionId?.ToString() ?? string.Empty,
+                        ["plan_id"] = planId?.ToString() ?? string.Empty
                     }
                 }
             }

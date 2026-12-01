@@ -52,6 +52,15 @@ public static class DomainEvents
         public DateTime OccurredAt { get; init; } = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// Stripe confirmo el cobro de un plan. Suscripciones lo aplica; es la unica
+    /// via por la que una cuenta pasa a un plan pagado.
+    /// </summary>
+    public sealed record PlanPurchased(Guid UserId, Guid? SubscriptionId, Guid PlanId) : IDomainEvent
+    {
+        public DateTime OccurredAt { get; init; } = DateTime.UtcNow;
+    }
+
     public sealed record UserLoggedIn(Guid UserId, string EmailAddress) : IDomainEvent
     {
         public DateTime OccurredAt { get; init; } = DateTime.UtcNow;

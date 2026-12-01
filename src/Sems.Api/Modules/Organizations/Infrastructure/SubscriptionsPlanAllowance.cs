@@ -16,6 +16,12 @@ public sealed class SubscriptionsPlanAllowance : IPlanAllowance
     /// <summary>Codigo de la caracteristica que declara el cupo de locales.</summary>
     private const string SitesLimit = "SITES_LIMIT";
 
+    /// <summary>
+    /// Nombre con el que aparece el "plan" de una prueba vencida en los avisos
+    /// de cupo ("the free trial (ended) plan includes 0 site(s)...").
+    /// </summary>
+    public const string TrialEndedName = "free trial (ended)";
+
     /// <summary>Y el de la que declara cuantos medidores admite cada local.</summary>
     private const string MetersLimit = "DEVICES_PER_SITE_LIMIT";
 
@@ -31,11 +37,19 @@ public sealed class SubscriptionsPlanAllowance : IPlanAllowance
     public async Task<IPlanAllowance.PlanAllowance?> AllowanceForAsync(Guid userId,
         CancellationToken ct = default)
     {
+        var ahora = DateTime.UtcNow;
         var suscripciones = await _subscriptions.FindByUserIdAsync(userId.ToString(), ct);
-        var activa = suscripciones.FirstOrDefault(s => s.Status == SubscriptionStatus.ACTIVE);
+        // Lo pagado manda sobre la prueba.
+        var activa = suscripciones.FirstOrDefault(s => s.Status == SubscriptionStatus.ACTIVE)
+                     ?? suscripciones.FirstOrDefault(s => s.IsInForce(ahora));
         if (activa is null)
         {
-            return null;
+            // Con la prueba vencida y sin pagar, el cupo es cero: puede seguir
+            // viendo lo que ya tiene, pero no dar de alta nada nuevo. Sin esto
+            // vencer la prueba no cambiaba nada.
+            return suscripciones.Any(s => s.TrialEnded(ahora))
+                ? new IPlanAllowance.PlanAllowance(0, 0, TrialEndedName)
+                : null;
         }
 
         var plan = await _plans.FindByIdAsync(activa.PlanId, ct);

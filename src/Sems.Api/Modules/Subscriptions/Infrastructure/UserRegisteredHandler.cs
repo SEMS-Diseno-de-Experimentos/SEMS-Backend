@@ -45,7 +45,7 @@ public sealed class SubscriptionUserRegisteredHandler : IDomainEventHandler<Doma
             return;
         }
 
-        await _subscriptions.CreateAsync(e.UserId.ToString(), entrada.PlanId, null, ct);
+        await _subscriptions.StartTrialAsync(e.UserId.ToString(), entrada.PlanId, ct);
         _logger.LogInformation("Asignado el plan de entrada {PlanId} a la cuenta {UserId}",
             entrada.PlanId, e.UserId);
     }

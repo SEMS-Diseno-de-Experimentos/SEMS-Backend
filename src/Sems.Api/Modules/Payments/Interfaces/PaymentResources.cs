@@ -35,6 +35,7 @@ public static class PaymentResources
         [property: JsonPropertyName("subscription_id")] string? SubscriptionId,
         [property: JsonPropertyName("plan_name")] string? PlanName,
         [property: JsonPropertyName("amount")] double Amount,
+        [property: JsonPropertyName("plan_id")] string? PlanId,
         [property: JsonPropertyName("currency")] string? Currency,
         [property: JsonPropertyName("success_url")]
         [Required(ErrorMessage = "is required")] string SuccessUrl,

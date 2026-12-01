@@ -55,7 +55,8 @@ public class OnboardingFlowTests : IClassFixture<SemsApiFactory>
             .ExpectAsync(HttpStatusCode.OK);
         var subscription = Assert.Single(subscriptions.EnumerateArray());
         Assert.Equal(entryPlan.Text("PlanID"), subscription.Text("PlanID"));
-        Assert.Equal("ACTIVE", subscription.Text("Status"));
+        // Empieza con la prueba gratis de 30 dias.
+        Assert.Equal("TRIAL", subscription.Text("Status"));
 
         // US12: registra la organizacion y queda como administrador.
         var organization = await client.CreateOrganizationAsync(userId, ApiRequests.NewTaxId(),

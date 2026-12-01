@@ -148,6 +148,9 @@ public class PlanSeederTests
         public Task<List<SubscriptionPlan>> FindAllActiveAsync(CancellationToken ct = default) =>
             Task.FromResult(Planes.Where(p => p.Active).OrderBy(p => p.Price).ToList());
 
+        public Task<List<SubscriptionPlan>> FindAllAsync(CancellationToken ct = default) =>
+            Task.FromResult(Planes.OrderBy(p => p.Price).ToList());
+
         public Task<long> CountAsync(CancellationToken ct = default) =>
             Task.FromResult((long)Planes.Count);
     }

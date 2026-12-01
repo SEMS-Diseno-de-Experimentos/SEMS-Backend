@@ -16,6 +16,7 @@ public sealed class PaymentCommandService
     private const string MethodCheckout = "stripe_checkout";
 
     private readonly IPaymentRepository _payments;
+    private readonly IPlanCatalog? _planes;
     private readonly IPaymentMethodRepository _methods;
     private readonly IInvoiceRepository _invoices;
     private readonly IPaymentProvider _provider;
@@ -25,8 +26,9 @@ public sealed class PaymentCommandService
 
     public PaymentCommandService(IPaymentRepository payments, IPaymentMethodRepository methods,
         IInvoiceRepository invoices, IPaymentProvider provider, PaymentStatusMapper statusMapper,
-        IDomainEventBus bus, ILogger<PaymentCommandService> logger)
+        IDomainEventBus bus, ILogger<PaymentCommandService> logger, IPlanCatalog? planes = null)
     {
+        _planes = planes;
         _payments = payments;
         _methods = methods;
         _invoices = invoices;
@@ -90,16 +92,37 @@ public sealed class PaymentCommandService
     /// <c>checkout.session.completed</c>, que es el unico aviso fiable de que el
     /// dinero se movio.</para>
     /// </summary>
-    public Task<CheckoutSessionResult> CreateCheckoutSessionAsync(Guid userId,
+    /// <summary>
+    /// Abre la pasarela de Stripe para pagar un plan o un monto pendiente.
+    /// </summary>
+    /// <remarks>
+    /// Si se paga un plan, el precio lo pone el catalogo y no el navegador:
+    /// antes el monto venia en la peticion, y se podia pagar S/ 1 por Enterprise.
+    /// El plan viaja en los metadatos para que el webhook lo aplique al confirmar.
+    /// </remarks>
+    public async Task<CheckoutSessionResult> CreateCheckoutSessionAsync(Guid userId,
         Guid? subscriptionId, string? planName, double amount, string? currency,
-        string? successUrl, string? cancelUrl, CancellationToken ct = default)
+        string? successUrl, string? cancelUrl, Guid? planId = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(successUrl) || string.IsNullOrWhiteSpace(cancelUrl))
         {
             throw AppException.Validation("success_url and cancel_url are required");
         }
 
-        return _provider.CreateCheckoutSessionAsync(new CreateCheckoutSessionRequest(
+        if (planId is { } id)
+        {
+            var plan = (_planes is null ? null : await _planes.PlanForSaleAsync(id, ct))
+                       ?? throw AppException.NotFound("plan not found");
+            return await _provider.CreateCheckoutSessionAsync(new CreateCheckoutSessionRequest(
+                userId.ToString(), subscriptionId?.ToString(), plan.Name, plan.Price,
+                plan.Currency, successUrl, cancelUrl, plan.PlanId.ToString()), ct);
+        }
+
+        if (amount <= 0)
+        {
+            throw AppException.Validation("amount must be greater than zero");
+        }
+        return await _provider.CreateCheckoutSessionAsync(new CreateCheckoutSessionRequest(
             userId.ToString(), subscriptionId?.ToString(), planName, amount, currency,
             successUrl, cancelUrl), ct);
     }
@@ -111,7 +134,8 @@ public sealed class PaymentCommandService
     /// esta comprobacion un mismo pago se registraria varias veces.</para>
     /// </summary>
     public async Task<Payment> RecordCheckoutPaymentAsync(Guid userId, Guid? subscriptionId,
-        double amount, string? currency, string? paymentIntentId, CancellationToken ct = default)
+        double amount, string? currency, string? paymentIntentId, Guid? planId = null,
+        CancellationToken ct = default)
     {
         var existing = await _payments.FindByStripePaymentIntentIdAsync(paymentIntentId, ct);
         if (existing is not null)
@@ -125,6 +149,12 @@ public sealed class PaymentCommandService
         payment.MarkProcessed(paymentIntentId);
 
         PublishProcessed(payment);
+        if (planId is { } plan)
+        {
+            // Solo un cobro confirmado cambia el plan; el reintento de Stripe se
+            // descarta arriba y no lo vuelve a aplicar.
+            _bus.Publish(new DomainEvents.PlanPurchased(userId, subscriptionId, plan));
+        }
 
         var saved = await _payments.SaveAsync(payment, ct);
         await _invoices.SaveAsync(Invoice.IssueFor(saved.PaymentId, saved.Amount, null), ct);

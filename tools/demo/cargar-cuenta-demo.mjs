@@ -68,15 +68,11 @@ token = sesion.token;
 const userId = sesion.userId;
 console.log("cuenta creada", userId);
 
-// Plan Pro: es el que desbloquea el desglose por zona, los avisos de demanda y
-// los reportes de hora punta, que son lo que se quiere ensenar.
-const planes = await llamar("GET", "/api/v1/subscription-plans");
-const pro = planes.find((p) => p.Name === "Pro");
-const [suscripcion] = await llamar("GET", `/api/v1/subscriptions/users/${userId}`);
-if (pro && suscripcion) {
-  await llamar("PATCH", `/api/v1/subscriptions/${suscripcion.SubscriptionID}/change-plan`,
-    { new_plan_id: pro.PlanID });
-}
+// La cuenta nace con 30 dias de prueba gratis en Basico. Pro (desglose por
+// zona, avisos de demanda, reportes de hora punta) solo se obtiene pagando por
+// el checkout de Stripe: el servidor ya no deja subir de plan sin cobro. Para
+// ensenar Pro, paga el plan desde la web con una tarjeta de prueba de Stripe.
+console.log("cuenta en prueba gratis de 30 dias (Basico); Pro se activa pagando por el checkout");
 
 // ------------------------------------------------- organizacion y local
 const ruc = "20" + String(Math.floor(1e8 + Math.random() * 9e8));
