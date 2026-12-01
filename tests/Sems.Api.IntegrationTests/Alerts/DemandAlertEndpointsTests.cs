@@ -159,5 +159,27 @@ public class DemandAlertEndpointsTests : IClassFixture<SemsApiFactory>
         Assert.Equal("CRITICAL", alerta.Text("severity"));
         Assert.Equal(-15d, alerta.GetProperty("headroom_kw").GetDouble());
     }
-}
 
+    // ---------------------------------------------------- demanda del local
+
+    [Fact]
+    public async Task Readings_TwoMetersAtSixtyKw_TheSiteIsAtOneHundredTwentyAndWarns()
+    {
+        // Antes cada lectura se evaluaba sola: dos medidores de 60 kW en un
+        // local de 120 contratados nunca avisaban, aunque el local estaba lleno.
+        var (manager, siteId) = await ManagerWithRuleAsync();
+        var uno = await (await manager.Client.PostMeterAsync(manager.UserId, $"M1-{Guid.NewGuid():N}", siteId))
+            .ExpectAsync(HttpStatusCode.Created);
+        var dos = await (await manager.Client.PostMeterAsync(manager.UserId, $"M2-{Guid.NewGuid():N}", siteId))
+            .ExpectAsync(HttpStatusCode.Created);
+        var ahora = DateTime.UtcNow.AddMinutes(-2);
+
+        await (await manager.Client.PostReadingAsync(manager.UserId, uno.Text("id"), null, 60_000,
+            timestamp: ahora)).ExpectAsync(HttpStatusCode.Created);
+        await (await manager.Client.PostReadingAsync(manager.UserId, dos.Text("id"), null, 60_000,
+            timestamp: ahora.AddSeconds(30))).ExpectAsync(HttpStatusCode.Created);
+
+        var email = Assert.Single(await _factory.Emails.WaitForAsync(manager.Email, AlertSubject));
+        Assert.Contains("120 kW of 120 kW contracted", email.Body);
+    }
+}

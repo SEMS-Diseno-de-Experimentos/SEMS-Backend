@@ -49,3 +49,21 @@ public interface INotificationLogRepository
     Task<NotificationLog> SaveAsync(NotificationLog log, CancellationToken ct = default);
     Task<List<NotificationLog>> FindByAlertIdAsync(Guid alertId, CancellationToken ct = default);
 }
+
+public interface IDemandEpisodeRepository
+{
+    Task<DemandEpisode> SaveAsync(DemandEpisode episode, CancellationToken ct = default);
+    Task<DemandEpisode?> FindByIdAsync(Guid episodeId, CancellationToken ct = default);
+    Task<DemandEpisode?> FindOpenByRuleAsync(Guid demandRuleId, CancellationToken ct = default);
+
+    /// <summary>Episodios de locales del piloto (brazo distinto de NONE) en el periodo.</summary>
+    Task<List<DemandEpisode>> FindExperimentalAsync(DateTime from, DateTime to,
+        CancellationToken ct = default);
+}
+
+public interface IExperimentEnrollmentRepository
+{
+    Task<ExperimentEnrollment> SaveAsync(ExperimentEnrollment enrollment, CancellationToken ct = default);
+    Task<ExperimentEnrollment?> FindBySiteAsync(Guid siteId, CancellationToken ct = default);
+    Task<int> CountActiveAsync(CancellationToken ct = default);
+}

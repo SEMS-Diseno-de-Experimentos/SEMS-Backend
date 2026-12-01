@@ -1,5 +1,7 @@
 using Sems.Api.Modules.Alerts.Domain.Model;
 using Sems.Api.Modules.Alerts.Domain.Repositories;
+using Sems.Api.Modules.Alerts.Domain.Services;
+using Sems.Api.Shared.Analytics;
 using Sems.Api.Shared.Errors;
 using Sems.Api.Shared.Events;
 
@@ -14,10 +16,12 @@ public sealed class AlertCommandService
     private readonly IDemandRuleRepository _demandRules;
     private readonly INotificationPreferenceRepository _preferences;
     private readonly IDomainEventBus _bus;
+    private readonly DemandExperimentContext _experimento;
 
     public AlertCommandService(IAlertRepository alerts, IThresholdRepository thresholds,
         IInactivityRuleRepository rules, IDemandRuleRepository demandRules,
-        INotificationPreferenceRepository preferences, IDomainEventBus bus)
+        INotificationPreferenceRepository preferences, IDomainEventBus bus,
+        DemandExperimentContext experimento)
     {
         _alerts = alerts;
         _thresholds = thresholds;
@@ -25,6 +29,7 @@ public sealed class AlertCommandService
         _demandRules = demandRules;
         _preferences = preferences;
         _bus = bus;
+        _experimento = experimento;
     }
 
     // ------------------------------------------------------ reglas de demanda
@@ -35,7 +40,10 @@ public sealed class AlertCommandService
     {
         var regla = DemandRule.Create(siteId, userId, ruleName, contractedPowerKw, warningPercent,
             active);
-        return await _demandRules.SaveAsync(regla, ct);
+        regla = await _demandRules.SaveAsync(regla, ct);
+        await _experimento.Events.RecordAsync(ProductEvents.DemandRuleCreated, userId, siteId,
+            new Dictionary<string, object?> { ["threshold_percent"] = regla.WarningPercent }, ct: ct);
+        return regla;
     }
 
     public Task<List<DemandRule>> DemandRulesBySiteAsync(Guid siteId, CancellationToken ct = default) =>
@@ -54,16 +62,29 @@ public sealed class AlertCommandService
     /// es distinta: con WARNING todavia puede apagar algo y evitar el recargo;
     /// con EXCEEDED el cargo del mes ya esta hecho y lo unico util es que no se
     /// repita.</para>
+    ///
+    /// <para>Cada cruce del umbral abre un episodio (seccion 8.2.3). En los
+    /// locales del piloto el episodio cae al azar en control, texto A o texto
+    /// B; en el resto queda como NONE y se avisa como siempre.</para>
     /// </remarks>
+    public Task<List<Alert>> EvaluateDemandAsync(Guid siteId, double demandaKw,
+        CancellationToken ct = default) =>
+        EvaluateDemandAsync(siteId, demandaKw, null, ct);
+
     public async Task<List<Alert>> EvaluateDemandAsync(Guid siteId, double demandaKw,
-        CancellationToken ct = default)
+        DateTime? medidoEn, CancellationToken ct = default)
     {
         var levantadas = new List<Alert>();
 
         var ahora = DateTime.UtcNow;
+        var momento = medidoEn ?? ahora;
+        bool? enPiloto = null;
+        SiteLoad? carga = null;
 
         foreach (var regla in await _demandRules.FindActiveBySiteIdAsync(siteId, ct))
         {
+            var episodio = await SeguirEpisodioAsync(regla, demandaKw, momento, ct);
+
             var nivel = regla.Evaluar(demandaKw);
             if (nivel == DemandLevel.OK)
             {
@@ -74,41 +95,143 @@ public sealed class AlertCommandService
                 continue;
             }
 
-            // Un medidor que reporta cada minuto evalua la regla cada minuto; sin
-            // este freno, un local trabajando al 90% generaria una alerta por
-            // lectura y el cliente dejaria de leerlas.
-            if (!regla.MereceAviso(nivel, ahora))
+            if (episodio is null)
             {
+                enPiloto ??= await _experimento.Enrollments.FindBySiteAsync(siteId, ct)
+                    is { Active: true };
+                var brazo = ExperimentArm.NONE;
+                if (enPiloto.Value)
+                {
+                    carga ??= await _experimento.Load.LoadAtAsync(siteId, momento, ct);
+                    brazo = _experimento.Arms.Assign(carga.HasZonedMeters);
+                }
+                episodio = DemandEpisode.Open(regla, brazo, demandaKw, momento);
+                await _experimento.Episodes.SaveAsync(episodio, ct);
+                await RegistrarAsync(ProductEvents.ThresholdCrossed, episodio, momento, ct,
+                    ("measured_kw", demandaKw), ("contracted_kw", regla.ContractedPowerKw),
+                    ("arm", episodio.Arm.ToString()));
+            }
+
+            // Corte de seguridad: un control que pasa de lo contratado se avisa
+            // igual, sin esperar el silencio, y sale del analisis.
+            var corte = episodio.RequiereCorteDeSeguridad(demandaKw);
+            if (corte)
+            {
+                episodio.Excluir(DemandEpisode.ExclusionPorSeguridad);
+            }
+            else if (episodio.SilencesAlerts)
+            {
+                if (!episodio.SuppressionRecorded)
+                {
+                    episodio.AnotarSupresion();
+                    await RegistrarAsync(ProductEvents.AlertSuppressed, episodio, momento, ct,
+                        ("reason", "experiment_control"));
+                }
+                await _experimento.Episodes.SaveAsync(episodio, ct);
                 continue;
             }
 
-            var margen = regla.MargenKw(demandaKw);
-            var (titulo, mensaje, severidad) = nivel == DemandLevel.WARNING
-                ? ("Demand close to the contracted limit",
-                   $"The site is at {demandaKw:0.##} kW of {regla.ContractedPowerKw:0.##} kW contracted. "
-                   + $"{margen:0.##} kW of headroom left.",
-                   "WARNING")
-                : ("Demand above the contracted limit",
-                   $"The site reached {demandaKw:0.##} kW, {Math.Abs(margen):0.##} kW above the "
-                   + $"{regla.ContractedPowerKw:0.##} kW contracted. The excess power charge applies to "
-                   + "the whole month.",
-                   "CRITICAL");
+            // Un medidor que reporta cada minuto evalua la regla cada minuto; sin
+            // este freno, un local trabajando al 90% generaria una alerta por
+            // lectura y el cliente dejaria de leerlas.
+            if (!corte && !regla.MereceAviso(nivel, ahora))
+            {
+                await _experimento.Episodes.SaveAsync(episodio, ct);
+                continue;
+            }
+
+            var accionable = episodio.Arm == ExperimentArm.B && !corte;
+            if (accionable)
+            {
+                carga ??= await _experimento.Load.LoadAtAsync(siteId, momento, ct);
+            }
+            var (titulo, mensaje, severidad) = accionable
+                ? DemandAlertText.Accionable(regla, nivel, demandaKw, carga!)
+                : DemandAlertText.Actual(regla, nivel, demandaKw);
 
             var alerta = Alert.RaiseDemand(regla.UserId, regla.SiteId, titulo, mensaje, severidad,
                 demandaKw, regla.ContractedPowerKw);
 
             // Igual que el resto de alertas: el correo lo envia quien escucha
             // este evento. Sin el, la alerta se guardaba pero nadie se enteraba.
+            // El episodio viaja para que el enlace del correo mida la apertura.
             _bus.Publish(new DomainEvents.AlertTriggered(regla.UserId, alerta.AlertId, "DEMAND",
-                severidad, mensaje));
+                severidad, mensaje, episodio.EpisodeId));
 
             regla.AnotarAviso(nivel, ahora);
             await _demandRules.SaveAsync(regla, ct);
+
+            var primerAviso = episodio.AlertSentAt is null;
+            episodio.AnotarAviso(alerta.AlertId, momento, "email");
+            await _experimento.Episodes.SaveAsync(episodio, ct);
+            if (primerAviso)
+            {
+                await RegistrarAsync(ProductEvents.AlertSent, episodio, momento, ct,
+                    ("channel", "email"), ("variant", accionable ? "B" : "A"),
+                    ("arm", episodio.Arm.ToString()));
+            }
 
             levantadas.Add(await _alerts.SaveAsync(alerta, ct));
         }
 
         return levantadas;
+    }
+
+    /// <summary>
+    /// Pasa la lectura al episodio abierto de la regla. Devuelve el episodio si
+    /// sigue abierto despues de la lectura, o null si no habia o se cerro.
+    /// </summary>
+    private async Task<DemandEpisode?> SeguirEpisodioAsync(DemandRule regla, double demandaKw,
+        DateTime momento, CancellationToken ct)
+    {
+        var episodio = await _experimento.Episodes.FindOpenByRuleAsync(regla.DemandRuleId, ct);
+        if (episodio is null)
+        {
+            return null;
+        }
+
+        // Si paso la hora sin dos lecturas bajas, el episodio se cierra a los 60
+        // minutos y esta lectura, si sigue alta, abre uno nuevo.
+        if (episodio.ExpiredAt(momento))
+        {
+            episodio.CerrarPorTiempo();
+            await _experimento.Episodes.SaveAsync(episodio, ct);
+            await RegistrarCierreAsync(episodio, ct);
+            return null;
+        }
+
+        if (episodio.Registrar(demandaKw, momento))
+        {
+            await RegistrarAsync(ProductEvents.DemandRecovered, episodio, momento, ct,
+                ("minutes_since_crossing",
+                    Math.Round((episodio.RecoveredAt!.Value - episodio.StartedAt).TotalMinutes, 2)));
+        }
+        await _experimento.Episodes.SaveAsync(episodio, ct);
+
+        if (episodio.IsOpen)
+        {
+            return episodio;
+        }
+        await RegistrarCierreAsync(episodio, ct);
+        return null;
+    }
+
+    private Task RegistrarCierreAsync(DemandEpisode episodio, CancellationToken ct) =>
+        RegistrarAsync(ProductEvents.EpisodeClosed, episodio, episodio.ClosedAt!.Value, ct,
+            ("recovered", episodio.RecoveredOnTime), ("peak_kw", episodio.PeakKw),
+            ("duration_minutes",
+                Math.Round((episodio.ClosedAt!.Value - episodio.StartedAt).TotalMinutes, 2)));
+
+    private Task RegistrarAsync(string nombre, DemandEpisode episodio, DateTime momento,
+        CancellationToken ct, params (string Clave, object? Valor)[] propiedades)
+    {
+        var datos = new Dictionary<string, object?> { ["episode_id"] = episodio.EpisodeId };
+        foreach (var (clave, valor) in propiedades)
+        {
+            datos[clave] = valor;
+        }
+        return _experimento.Events.RecordAsync(nombre, episodio.UserId, episodio.SiteId, datos,
+            momento, ct);
     }
 
     public async Task<Alert> CreateAlertAsync(Guid userId, Guid? deviceId, Guid? thresholdId,

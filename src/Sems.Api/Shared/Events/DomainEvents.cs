@@ -130,8 +130,12 @@ public static class DomainEvents
 
     // --------------------------------------------------------------- alerts
 
+    /// <remarks>
+    /// <c>EpisodeId</c> solo viene en las alertas de demanda: el enlace del
+    /// correo lo lleva para medir cuando se abrio el aviso.
+    /// </remarks>
     public sealed record AlertTriggered(Guid UserId, Guid AlertId, string AlertType,
-        string Severity, string Message) : IDomainEvent
+        string Severity, string Message, Guid? EpisodeId = null) : IDomainEvent
     {
         public DateTime OccurredAt { get; init; } = DateTime.UtcNow;
     }
