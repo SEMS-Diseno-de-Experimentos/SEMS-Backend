@@ -10,6 +10,9 @@ public interface IUserRepository
     Task<User?> FindByEmailAsync(string emailAddress, CancellationToken ct = default);
     Task<bool> ExistsByEmailAsync(string emailAddress, CancellationToken ct = default);
 
+    /// <summary>Borra el usuario; sus tokens caen con el por la clave foranea.</summary>
+    Task DeleteAsync(User user, CancellationToken ct = default);
+
     /// <summary>Varios usuarios de una vez, para no consultar uno por fila.</summary>
     Task<List<User>> FindByIdsAsync(IReadOnlyCollection<Guid> userIds,
         CancellationToken ct = default);

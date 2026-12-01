@@ -90,6 +90,9 @@ public sealed class InProcessIamEventPublisher : IIamEventPublisher
     public void PublishUserLoggedIn(Guid userId, string emailAddress) =>
         _bus.Publish(new DomainEvents.UserLoggedIn(userId, emailAddress));
 
+    public void PublishUserDeleted(Guid userId) =>
+        _bus.Publish(new DomainEvents.UserDeleted(userId));
+
     public void PublishVerificationRequested(Guid userId, string emailAddress, string token) =>
         _bus.Publish(new DomainEvents.VerificationRequested(userId, emailAddress, token));
 

@@ -217,6 +217,9 @@ public sealed class NotificationPreferenceRepository : INotificationPreferenceRe
         CancellationToken ct = default) =>
         _db.Set<NotificationPreference>().Where(p => p.UserId == userId).ToListAsync(ct);
 
+    public Task DeleteByUserIdAsync(Guid userId, CancellationToken ct = default) =>
+        _db.Set<NotificationPreference>().Where(p => p.UserId == userId).ExecuteDeleteAsync(ct);
+
     public Task<NotificationPreference?> FindByUserIdAndChannelAsync(Guid userId, string channel,
         CancellationToken ct = default) =>
         _db.Set<NotificationPreference>()

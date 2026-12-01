@@ -28,6 +28,8 @@ public interface IIamEventPublisher
 
     void PublishUserLoggedIn(Guid userId, string emailAddress);
 
+    void PublishUserDeleted(Guid userId);
+
     /// <summary>
     /// Pide el envio del codigo de verificacion. El token viaja en el evento
     /// porque es la unica vez que existe en claro: en base de datos solo queda

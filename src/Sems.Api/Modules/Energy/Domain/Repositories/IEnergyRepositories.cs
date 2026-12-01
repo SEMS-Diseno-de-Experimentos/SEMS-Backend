@@ -61,4 +61,6 @@ public interface IUserGoalRepository
 {
     Task<UserGoal?> FindByUserIdAsync(string userId, CancellationToken ct = default);
     Task<UserGoal> SaveAsync(UserGoal goal, CancellationToken ct = default);
+
+    Task DeleteByUserIdAsync(string userId, CancellationToken ct = default);
 }

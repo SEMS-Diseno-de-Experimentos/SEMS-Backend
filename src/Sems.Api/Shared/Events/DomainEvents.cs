@@ -42,6 +42,16 @@ public static class DomainEvents
         public DateTime OccurredAt { get; init; } = DateTime.UtcNow;
     }
 
+    /// <summary>
+    /// La persona borro su cuenta. Cada modulo retira lo que es suyo de ella;
+    /// lo que pertenece a la organizacion (locales, medidores, lecturas) se
+    /// queda, porque otros miembros pueden seguir usandolo.
+    /// </summary>
+    public sealed record UserDeleted(Guid UserId) : IDomainEvent
+    {
+        public DateTime OccurredAt { get; init; } = DateTime.UtcNow;
+    }
+
     public sealed record UserLoggedIn(Guid UserId, string EmailAddress) : IDomainEvent
     {
         public DateTime OccurredAt { get; init; } = DateTime.UtcNow;

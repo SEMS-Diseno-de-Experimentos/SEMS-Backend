@@ -263,4 +263,7 @@ public sealed class UserGoalRepository : IUserGoalRepository
         await _db.SaveChangesAsync(ct);
         return goal;
     }
+
+    public Task DeleteByUserIdAsync(string userId, CancellationToken ct = default) =>
+        _db.Set<UserGoal>().Where(g => g.UserId == userId).ExecuteDeleteAsync(ct);
 }

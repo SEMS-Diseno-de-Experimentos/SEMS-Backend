@@ -86,6 +86,12 @@ public sealed class UserRepository : IUserRepository
     public Task<bool> ExistsByEmailAsync(string emailAddress, CancellationToken ct = default) =>
         _db.Set<User>().AnyAsync(u => u.EmailAddress == emailAddress, ct);
 
+    public async Task DeleteAsync(User user, CancellationToken ct = default)
+    {
+        _db.Remove(user);
+        await _db.SaveChangesAsync(ct);
+    }
+
     public Task<List<User>> FindByIdsAsync(IReadOnlyCollection<Guid> userIds,
         CancellationToken ct = default) =>
         userIds.Count == 0

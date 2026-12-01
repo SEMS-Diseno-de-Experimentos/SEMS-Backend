@@ -41,6 +41,7 @@ public interface INotificationPreferenceRepository
     Task<NotificationPreference> SaveAsync(NotificationPreference preference, CancellationToken ct = default);
     Task<List<NotificationPreference>> FindByUserIdAsync(Guid userId, CancellationToken ct = default);
     Task<NotificationPreference?> FindByUserIdAndChannelAsync(Guid userId, string channel, CancellationToken ct = default);
+    Task DeleteByUserIdAsync(Guid userId, CancellationToken ct = default);
 }
 
 public interface INotificationLogRepository
