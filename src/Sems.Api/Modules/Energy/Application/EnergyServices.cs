@@ -256,7 +256,20 @@ public sealed class EnergyCommandService
         await _alerts.FindByIdAsync(alertId, ct)
         ?? throw AppException.NotFound($"Alert '{alertId}' not found");
 
-    public async Task<UserGoal> SetUserGoalAsync(string userId, double monthlyGoalKwh, CancellationToken ct = default)
+    public async Task<UserGoal> SetUserGoalAsync(string userId, double monthlyGoalKwh,
+        CancellationToken ct = default) =>
+        await SetUserGoalAsync(userId, monthlyGoalKwh, null, ct);
+
+    /// <summary>
+    /// Guarda la meta mensual y, si vienen, las metas por equipo.
+    /// </summary>
+    /// <remarks>
+    /// Sin lista de equipos se conservan las que hubiera: asi un cliente que solo
+    /// conoce la meta total no borra las que otro guardo.
+    /// </remarks>
+    public async Task<UserGoal> SetUserGoalAsync(string userId, double monthlyGoalKwh,
+        IEnumerable<(Guid DeviceId, double MonthlyGoalKwh)>? deviceGoals,
+        CancellationToken ct = default)
     {
         if (monthlyGoalKwh < 0)
             throw AppException.Validation("Goal cannot be negative");
@@ -269,6 +282,10 @@ public sealed class EnergyCommandService
         else
         {
             goal.UpdateGoal(monthlyGoalKwh);
+        }
+        if (deviceGoals is not null)
+        {
+            goal.ReplaceDeviceGoals(deviceGoals);
         }
         return await _goals.SaveAsync(goal, ct);
     }

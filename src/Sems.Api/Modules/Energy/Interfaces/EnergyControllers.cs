@@ -387,7 +387,8 @@ public sealed class UserGoalController : ControllerBase
     public async Task<GoalResponse> SetGoal(string userId, [FromBody] SetGoalRequest request)
     {
         User.MustBeSelf(userId);
-        return GoalResponse.From(await _commands.SetUserGoalAsync(userId, request.MonthlyGoalKwh));
+        return GoalResponse.From(await _commands.SetUserGoalAsync(userId, request.MonthlyGoalKwh,
+            request.DeviceGoals?.Select(d => (d.DeviceId, d.MonthlyGoalKwh))));
     }
 }
 
