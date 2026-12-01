@@ -116,6 +116,11 @@ public static class AuthResources
             new(s.Token, s.RefreshToken, s.UserId, s.EmailAddress, s.Roles, s.FullName, s.Segment);
     }
 
+    public sealed record ChangePasswordRequest(
+        [Required(ErrorMessage = "is required")] string CurrentPassword,
+        [Required(ErrorMessage = "is required")]
+        [MinLength(8, ErrorMessage = "must be at least 8 characters")] string NewPassword);
+
     public sealed record UpdateProfileRequest(
         [MaxLength(120, ErrorMessage = "must be at most 120 characters")] string? FullName,
         string? Segment);

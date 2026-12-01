@@ -454,4 +454,35 @@ public sealed class AccountRecoveryService
 
         await _authTokens.RevokeAsync(userId, null, ct);
     }
+
+    /// <summary>
+    /// Cambia la contrasena de quien ya inicio sesion.
+    ///
+    /// <para>Pide la actual aunque el usuario ya este autenticado: un token
+    /// robado, o una computadora que alguien dejo abierta, no deben bastar para
+    /// quedarse con la cuenta.</para>
+    ///
+    /// <para>Cierra las demas sesiones por el mismo motivo que la recuperacion,
+    /// pero devuelve una nueva para quien hizo el cambio: revocar tambien la suya
+    /// lo sacaria de la aplicacion justo despues de una operacion correcta.</para>
+    /// </summary>
+    public async Task<SessionResult> ChangePasswordAsync(Guid userId, string currentPassword,
+        string newPassword, CancellationToken ct = default)
+    {
+        var user = await _users.FindByIdAsync(userId, ct)
+                   ?? throw AppException.NotFound("User not found");
+
+        // 400 y no 401: el cliente trata un 401 como sesion caducada y cerraria
+        // la sesion por un simple error de tipeo.
+        if (!_hashing.Matches(currentPassword, user.PasswordHash))
+            throw AppException.Validation("current password is incorrect");
+        if (currentPassword == newPassword)
+            throw AppException.Validation("the new password must be different from the current one");
+
+        user.ChangePassword(_hashing.Hash(newPassword));
+        await _users.SaveAsync(user, ct);
+
+        await _authTokens.RevokeAsync(userId, null, ct);
+        return await _authentication.BuildSessionAsync(user, ct);
+    }
 }
