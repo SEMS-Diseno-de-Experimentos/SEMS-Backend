@@ -59,7 +59,54 @@ if (!string.IsNullOrWhiteSpace(port))
 }
 
 // ---------------------------------------------------------------------- JSON
+// ---------------------------------------------------------------- idiomas
+// Ingles por defecto, como pide el enunciado; espanol latinoamericano si el
+// cliente lo pide con Accept-Language. "es" y "es-PE" caen en es-419 por la
+// cultura padre. La cabecera Content-Language dice en que idioma se respondio.
+builder.Services.Configure<RequestLocalizationOptions>(options =>
+{
+    var culturas = new[] { "en-US", "es-419", "es" }
+        .Select(c => new System.Globalization.CultureInfo(c)).ToList();
+    options.DefaultRequestCulture = new Microsoft.AspNetCore.Localization.RequestCulture("en-US");
+    options.SupportedCultures = culturas;
+    options.SupportedUICultures = culturas;
+    options.FallBackToParentCultures = true;
+    options.FallBackToParentUICultures = true;
+    options.ApplyCurrentCultureToResponseHeaders = true;
+});
+
 builder.Services.AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        // Los errores de validacion de los formularios salen con el mismo
+        // formato de siempre, pero con los textos en el idioma de la peticion.
+        var porDefecto = options.InvalidModelStateResponseFactory;
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            if (!Sems.Api.Shared.Localization.ApiMessages.IsSpanish(
+                    System.Globalization.CultureInfo.CurrentUICulture))
+            {
+                return porDefecto(context);
+            }
+            foreach (var entrada in context.ModelState.Values)
+            {
+                var traducidos = entrada.Errors
+                    .Select(e => Sems.Api.Shared.Localization.ApiMessages.Translate(e.ErrorMessage))
+                    .ToList();
+                entrada.Errors.Clear();
+                foreach (var texto in traducidos)
+                {
+                    entrada.Errors.Add(texto);
+                }
+            }
+            var respuesta = porDefecto(context);
+            if (respuesta is Microsoft.AspNetCore.Mvc.ObjectResult { Value: Microsoft.AspNetCore.Mvc.ProblemDetails detalle })
+            {
+                detalle.Title = Sems.Api.Shared.Localization.ApiMessages.Translate(detalle.Title ?? string.Empty);
+            }
+            return respuesta;
+        };
+    })
     .AddJsonOptions(options =>
     {
         // Los modulos que vienen de FastAPI usan snake_case y lo declaran con
@@ -389,7 +436,11 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
-// El middleware de errores va primero para capturar todo lo que ocurra debajo.
+// El idioma se fija antes que nada: el middleware de errores tiene que ver la
+// cultura de la peticion para responder en ese idioma.
+app.UseRequestLocalization();
+
+// El middleware de errores va despues para capturar todo lo que ocurra debajo.
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.UseSwagger();

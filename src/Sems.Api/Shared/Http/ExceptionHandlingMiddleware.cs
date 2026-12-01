@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Sems.Api.Shared.Errors;
+using Sems.Api.Shared.Localization;
 
 namespace Sems.Api.Shared.Http;
 
@@ -70,9 +71,14 @@ public sealed class ExceptionHandlingMiddleware
             return;
         }
         context.Response.Clear();
+        // Clear() borra tambien la cabecera de idioma que puso la localizacion;
+        // sin reponerla, el cliente no sabria en que idioma viene el error.
+        context.Response.Headers.ContentLanguage = System.Globalization.CultureInfo.CurrentUICulture.Name;
         context.Response.StatusCode = status;
         context.Response.ContentType = "application/json";
+        // El codigo no se traduce: es el contrato que lee el cliente. El texto
+        // si, para quien lo muestra tal cual.
         await context.Response.WriteAsync(
-            JsonSerializer.Serialize(new ErrorResponse(code, message), JsonOptions));
+            JsonSerializer.Serialize(new ErrorResponse(code, ApiMessages.Translate(message)), JsonOptions));
     }
 }
