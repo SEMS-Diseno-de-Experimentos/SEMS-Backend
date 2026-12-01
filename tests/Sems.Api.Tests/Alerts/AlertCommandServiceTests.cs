@@ -31,7 +31,12 @@ public class AlertCommandServiceTests
             .Returns(new List<DemandRule> { Rule(85) });
 
         _service = new AlertCommandService(_alerts, Substitute.For<IThresholdRepository>(),
-            _inactivityRules, _demandRules, Substitute.For<INotificationPreferenceRepository>(), _bus);
+            _inactivityRules, _demandRules, Substitute.For<INotificationPreferenceRepository>(), _bus,
+            new DemandExperimentContext(Substitute.For<IDemandEpisodeRepository>(),
+                Substitute.For<IExperimentEnrollmentRepository>(),
+                Substitute.For<Sems.Api.Modules.Alerts.Domain.Services.IArmAssigner>(),
+                Substitute.For<Sems.Api.Modules.Alerts.Domain.Services.ISiteLoadReader>(),
+                Substitute.For<Sems.Api.Shared.Analytics.IProductEventLog>()));
     }
 
     private static DemandRule Rule(double warningPercent) =>

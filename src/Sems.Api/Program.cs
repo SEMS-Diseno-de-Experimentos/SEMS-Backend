@@ -192,6 +192,20 @@ builder.Services.AddSingleton<Sems.Api.Modules.Alerts.Application.OutgoingEmailQ
 builder.Services.AddHostedService<Sems.Api.Modules.Alerts.Application.OutgoingEmailWorker>();
 builder.Services.AddScoped<AlertCommandService>();
 builder.Services.AddScoped<AlertQueryService>();
+// Experimento de alertas de demanda (capitulo VIII): episodios, inscripcion al
+// piloto y sorteo del brazo. El sorteo es singleton porque no guarda estado.
+builder.Services.AddScoped<IDemandEpisodeRepository, DemandEpisodeRepository>();
+builder.Services.AddScoped<IExperimentEnrollmentRepository, ExperimentEnrollmentRepository>();
+builder.Services.AddSingleton<Sems.Api.Modules.Alerts.Domain.Services.IArmAssigner,
+    Sems.Api.Modules.Alerts.Domain.Services.RandomArmAssigner>();
+builder.Services.AddScoped<Sems.Api.Modules.Alerts.Domain.Services.ISiteLoadReader,
+    EnergySiteLoadReader>();
+builder.Services.AddScoped<DemandExperimentContext>();
+builder.Services.AddScoped<ExperimentService>();
+builder.Services.AddScoped<ExperimentAnalysts>();
+// Plan de seguimiento: un solo registro de eventos para todos los modulos.
+builder.Services.AddScoped<Sems.Api.Shared.Analytics.IProductEventLog,
+    Sems.Api.Modules.Analytics.Infrastructure.ProductEventLog>();
 
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
@@ -213,6 +227,8 @@ builder.Services.AddScoped<AccountRecoveryService>();
 // ------------------------------------------------- consumidores de eventos
 // Cada uno reemplaza a un consumidor de un topic de Kafka.
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserRegistered>, UserRegisteredHandler>();
+builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserRegistered>, Sems.Api.Modules.Analytics.Infrastructure.AccountRegisteredEventHandler>();
+builder.Services.AddScoped<IDomainEventHandler<DomainEvents.SubscriptionChanged>, Sems.Api.Modules.Analytics.Infrastructure.SubscriptionChangedEventHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserRegistered>, Sems.Api.Modules.Subscriptions.Infrastructure.SubscriptionUserRegisteredHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.PlanPurchased>, Sems.Api.Modules.Subscriptions.Infrastructure.PlanPurchasedHandler>();
 // Baja de cuenta: cada modulo retira lo que es de la persona.
@@ -220,6 +236,7 @@ builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserDeleted>, Sems.A
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserDeleted>, Sems.Api.Modules.Organizations.Infrastructure.OrganizationsUserDeletedHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserDeleted>, Sems.Api.Modules.Energy.Infrastructure.EnergyUserDeletedHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserDeleted>, Sems.Api.Modules.Alerts.Infrastructure.AlertsUserDeletedHandler>();
+builder.Services.AddScoped<IDomainEventHandler<DomainEvents.UserDeleted>, Sems.Api.Modules.Analytics.Infrastructure.ProductEventsUserDeletedHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.VerificationRequested>, VerificationRequestedHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.PasswordResetRequested>, PasswordResetRequestedHandler>();
 builder.Services.AddScoped<IDomainEventHandler<DomainEvents.PaymentProcessed>, PaymentProcessedHandler>();

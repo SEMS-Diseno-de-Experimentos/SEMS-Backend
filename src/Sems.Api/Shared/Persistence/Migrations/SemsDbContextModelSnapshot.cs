@@ -134,6 +134,87 @@ namespace Sems.Api.Shared.Persistence.Migrations
                     b.ToTable("al_thresholds", (string)null);
                 });
 
+            modelBuilder.Entity("Sems.Api.Modules.Alerts.Domain.Model.DemandEpisode", b =>
+                {
+                    b.Property<Guid>("EpisodeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AlertChannel")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("AlertId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AlertOpenedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("AlertSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Arm")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ConsecutiveBelow")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("ContractedKw")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("DemandRuleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Excluded")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("ExclusionReason")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("LastReadingAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("PeakKw")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime?>("RecoveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SiteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("StartKw")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("SuppressionRecorded")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("ThresholdKw")
+                        .HasColumnType("double precision");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("EpisodeId");
+
+                    b.HasIndex("SiteId");
+
+                    b.HasIndex("Arm", "StartedAt");
+
+                    b.HasIndex("DemandRuleId", "ClosedAt");
+
+                    b.ToTable("al_demand_episodes", (string)null);
+                });
+
             modelBuilder.Entity("Sems.Api.Modules.Alerts.Domain.Model.DemandRule", b =>
                 {
                     b.Property<Guid>("DemandRuleId")
@@ -178,6 +259,26 @@ namespace Sems.Api.Shared.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("al_demand_rules", (string)null);
+                });
+
+            modelBuilder.Entity("Sems.Api.Modules.Alerts.Domain.Model.ExperimentEnrollment", b =>
+                {
+                    b.Property<Guid>("SiteId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ConsentedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ConsentedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("SiteId");
+
+                    b.ToTable("al_experiment_enrollments", (string)null);
                 });
 
             modelBuilder.Entity("Sems.Api.Modules.Alerts.Domain.Model.InactivityRule", b =>
@@ -496,6 +597,42 @@ namespace Sems.Api.Shared.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("an_device_identifications", (string)null);
+                });
+
+            modelBuilder.Entity("Sems.Api.Modules.Analytics.Domain.Model.ProductEvent", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PropertiesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SiteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("EventId");
+
+                    b.HasIndex("SiteId");
+
+                    b.HasIndex("Name", "OccurredAt");
+
+                    b.ToTable("an_product_events", (string)null);
                 });
 
             modelBuilder.Entity("Sems.Api.Modules.Analytics.Domain.Model.Recommendation", b =>

@@ -1,5 +1,6 @@
 using Sems.Api.Modules.Alerts.Domain.Model;
 using Sems.Api.Modules.Alerts.Domain.Repositories;
+using Sems.Api.Modules.Alerts.Domain.Services;
 using Sems.Api.Modules.Iam.Interfaces.Acl;
 using Sems.Api.Shared.Events;
 
@@ -177,6 +178,12 @@ public sealed class AlertTriggeredHandler : IDomainEventHandler<DomainEvents.Ale
             return;
         }
 
+        // El episodio va en el enlace para medir cuando se abrio el aviso
+        // (evento alert_opened). Lo registra la web al abrir la pagina.
+        var enlace = e.EpisodeId is { } episodio
+            ? $"{_appBaseUrl}/alerts?episode={episodio}"
+            : $"{_appBaseUrl}/alerts";
+
         _correos.Encolar(new OutgoingEmail(e.AlertId, email, "Consumption alert at your site",
             $"""
              Hello,
@@ -185,7 +192,7 @@ public sealed class AlertTriggeredHandler : IDomainEventHandler<DomainEvents.Ale
 
              Severity: {e.Severity}
 
-             See the details at {_appBaseUrl}/alerts
+             See the details at {enlace}
              """));
     }
 }
@@ -255,12 +262,14 @@ public sealed class ReadingProcessedHandler : IDomainEventHandler<DomainEvents.R
 public sealed class DemandReadingHandler : IDomainEventHandler<DomainEvents.ReadingProcessed>
 {
     private readonly AlertCommandService _alertCommands;
+    private readonly ISiteLoadReader _load;
     private readonly ILogger<DemandReadingHandler> _logger;
 
-    public DemandReadingHandler(AlertCommandService alertCommands,
+    public DemandReadingHandler(AlertCommandService alertCommands, ISiteLoadReader load,
         ILogger<DemandReadingHandler> logger)
     {
         _alertCommands = alertCommands;
+        _load = load;
         _logger = logger;
     }
 
@@ -271,12 +280,19 @@ public sealed class DemandReadingHandler : IDomainEventHandler<DomainEvents.Read
             return;
         }
 
-        var levantadas = await _alertCommands.EvaluateDemandAsync(e.SiteId.Value, e.PowerKw.Value, ct);
+        // La demanda del local es la suma de sus medidores, no la de la lectura
+        // que acaba de llegar: con dos medidores de 60 kW el local esta en 120,
+        // aunque cada lectura por separado diga 60.
+        var carga = await _load.LoadAtAsync(e.SiteId.Value, e.RecordedAt, ct);
+        var demandaKw = carga.TotalKw > 0 ? carga.TotalKw : e.PowerKw.Value;
+
+        var levantadas = await _alertCommands.EvaluateDemandAsync(e.SiteId.Value, demandaKw,
+            e.RecordedAt, ct);
         if (levantadas.Count > 0)
         {
             _logger.LogInformation(
-                "La lectura de {PowerKw} kW levanto {Count} alerta(s) de demanda en el local {SiteId}",
-                e.PowerKw, levantadas.Count, e.SiteId);
+                "La demanda de {PowerKw} kW levanto {Count} alerta(s) en el local {SiteId}",
+                demandaKw, levantadas.Count, e.SiteId);
         }
     }
 }
