@@ -297,6 +297,29 @@ public class DemandExperimentEvaluationTests
     }
 
     [Fact]
+    public async Task ArmA_AlsoStoresTheSpanishText()
+    {
+        Brazo(ExperimentArm.A);
+
+        var alerta = Assert.Single(await Lectura(104, 0));
+
+        Assert.Equal("Demanda cerca del límite contratado", alerta.TitleEs);
+        Assert.Contains("104 kW de 120 kW contratados", alerta.MessageEs);
+    }
+
+    [Fact]
+    public async Task ArmB_SpanishTextNamesTheZoneToo()
+    {
+        Brazo(ExperimentArm.B);
+
+        var alerta = Assert.Single(await Lectura(104, 0));
+
+        Assert.StartsWith("Actúa ahora", alerta.TitleEs);
+        Assert.Contains("La zona «Sales floor»", alerta.MessageEs);
+        Assert.Contains("libera los 2 kW", alerta.MessageEs);
+    }
+
+    [Fact]
     public async Task TheAlertCarriesTheEpisodeSoTheEmailLinkCanMeasureTheOpening()
     {
         Brazo(ExperimentArm.A);

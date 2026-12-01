@@ -47,6 +47,9 @@ namespace Sems.Api.Shared.Persistence.Migrations
                     b.Property<string>("Message")
                         .HasColumnType("text");
 
+                    b.Property<string>("MessageEs")
+                        .HasColumnType("text");
+
                     b.Property<DateTime?>("ResolvedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -66,6 +69,10 @@ namespace Sems.Api.Shared.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("Title")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("TitleEs")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 

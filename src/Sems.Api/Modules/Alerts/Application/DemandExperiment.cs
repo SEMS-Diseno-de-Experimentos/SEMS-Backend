@@ -97,4 +97,62 @@ public static class DemandAlertText
                    demandaKw, regla.ContractedPowerKw),
                "CRITICAL");
     }
+
+    /// <summary>Variante A en espanol, con las mismas cifras que <see cref="Actual"/>.</summary>
+    public static (string Titulo, string Mensaje) ActualEs(DemandRule regla, DemandLevel nivel,
+        double demandaKw)
+    {
+        var margen = regla.MargenKw(demandaKw);
+        return nivel == DemandLevel.WARNING
+            ? ("Demanda cerca del límite contratado",
+               string.Format(Inv, "El local está en {0:0.##} kW de {1:0.##} kW contratados. Quedan {2:0.##} kW de margen.",
+                   demandaKw, regla.ContractedPowerKw, margen))
+            : ("Demanda por encima de lo contratado",
+               string.Format(Inv, "El local llegó a {0:0.##} kW, {1:0.##} kW por encima de los {2:0.##} kW contratados. "
+                   + "El cargo por exceso de potencia se aplica a todo el mes.",
+                   demandaKw, Math.Abs(margen), regla.ContractedPowerKw));
+    }
+
+    /// <summary>Variante B en espanol, con la misma regla de redaccion que <see cref="Accionable"/>.</summary>
+    public static (string Titulo, string Mensaje) AccionableEs(DemandRule regla, DemandLevel nivel,
+        double demandaKw, SiteLoad carga)
+    {
+        var porcentaje = demandaKw / regla.ContractedPowerKw * 100;
+        var necesario = Math.Max(0.5, Math.Ceiling((demandaKw - regla.UmbralDeAvisoKw) * 2) / 2);
+
+        var zonas = carga.Zones.Where(z => z.Kw > 0).Take(2).ToList();
+        string accion;
+        if (zonas.Count == 0)
+        {
+            accion = string.Format(Inv,
+                "Apaga ahora los equipos no esenciales (aire acondicionado adicional, iluminación de exhibición): "
+                + "con {0:0.#} kW menos el local vuelve por debajo del {1:0.#} %.",
+                necesario, regla.WarningPercent);
+        }
+        else if (zonas[0].Kw >= necesario || zonas.Count == 1)
+        {
+            accion = string.Format(Inv,
+                "La zona «{0}» consume {1:0.#} kW en este momento. Apagar ahí los equipos no esenciales "
+                + "(aire acondicionado adicional, iluminación de exhibición) libera los {2:0.#} kW que hacen falta "
+                + "para volver por debajo del {3:0.#} %.",
+                zonas[0].Name, zonas[0].Kw, necesario, regla.WarningPercent);
+        }
+        else
+        {
+            accion = string.Format(Inv,
+                "Reduce {0:0.#} kW: empieza por la zona «{1}» ({2:0.#} kW ahora) y sigue con «{3}» ({4:0.#} kW). "
+                + "Así el local vuelve por debajo del {5:0.#} %.",
+                necesario, zonas[0].Name, zonas[0].Kw, zonas[1].Name, zonas[1].Kw, regla.WarningPercent);
+        }
+
+        return nivel == DemandLevel.WARNING
+            ? (string.Format(Inv, "Actúa ahora: demanda al {0:0} % de lo contratado", porcentaje),
+               accion + string.Format(Inv, " Medido: {0:0.##} kW de {1:0.##} kW contratados.",
+                   demandaKw, regla.ContractedPowerKw))
+            : (string.Format(Inv, "Actúa ahora: demanda por encima de lo contratado ({0:0} %)", porcentaje),
+               accion + string.Format(Inv,
+                   " Medido: {0:0.##} kW de {1:0.##} kW contratados; el cargo por exceso de potencia se aplica "
+                   + "a todo el mes, así que ahora el objetivo es no marcar un pico mayor.",
+                   demandaKw, regla.ContractedPowerKw));
+    }
 }

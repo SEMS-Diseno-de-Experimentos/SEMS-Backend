@@ -237,9 +237,13 @@ public sealed class ReadingProcessedHandler : IDomainEventHandler<DomainEvents.R
                           $"{value} {threshold.Operator.Symbol()} {threshold.ThresholdValue} " +
                           $"{threshold.Metric}";
 
+            var mensajeEs = $"El dispositivo superó el umbral «{threshold.ThresholdName}»: " +
+                            $"{value} {threshold.Operator.Symbol()} {threshold.ThresholdValue} " +
+                            $"{threshold.Metric}";
+
             await _alertCommands.CreateAlertAsync(e.UserId, e.DeviceId, threshold.ThresholdId,
                 null, "threshold_exceeded", "Consumption above threshold", message, "high",
-                null, e.RecordedAt, ct);
+                null, e.RecordedAt, ct, "Consumo por encima del umbral", mensajeEs);
 
             _logger.LogInformation("Umbral {ThresholdId} roto por el dispositivo {DeviceId}",
                 threshold.ThresholdId, e.DeviceId);

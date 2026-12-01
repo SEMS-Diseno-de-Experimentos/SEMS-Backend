@@ -122,7 +122,10 @@ public static class AlertResources
         // Lo que falta para superar lo contratado; negativo si ya se supero.
         [property: JsonPropertyName("headroom_kw")] double? HeadroomKw,
         [property: JsonPropertyName("triggered_at")] DateTime TriggeredAt,
-        [property: JsonPropertyName("resolved_at")] DateTime? ResolvedAt)
+        [property: JsonPropertyName("resolved_at")] DateTime? ResolvedAt,
+        // Version en espanol del titulo y el mensaje; null en alertas antiguas.
+        [property: JsonPropertyName("title_es")] string? TitleEs,
+        [property: JsonPropertyName("message_es")] string? MessageEs)
     {
         public static AlertResponse From(Alert a) => new(a.AlertId.ToString(), a.UserId.ToString(),
             a.DeviceId?.ToString(), a.ThresholdId?.ToString(), a.InactivityRuleId?.ToString(),
@@ -131,7 +134,7 @@ public static class AlertResources
             a.ContractedKw is null || a.MeasuredKw is null
                 ? null
                 : Math.Round(a.ContractedKw.Value - a.MeasuredKw.Value, 2),
-            a.TriggeredAt, a.ResolvedAt);
+            a.TriggeredAt, a.ResolvedAt, a.TitleEs, a.MessageEs);
     }
 
     public sealed record ThresholdResponse(
