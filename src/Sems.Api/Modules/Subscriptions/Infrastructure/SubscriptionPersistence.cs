@@ -33,6 +33,11 @@ public sealed class PlanFeatureConfig : IEntityTypeConfiguration<PlanFeature>
     {
         b.ToTable("sb_plan_features");
         b.HasKey(f => f.FeatureId);
+        // El identificador lo pone el dominio al crear la caracteristica. Sin
+        // esto EF suponia que una caracteristica con Guid ya asignado existia
+        // en la base: al anadirla a un plan rastreado emitia un UPDATE que no
+        // tocaba ninguna fila, y sincronizar el catalogo fallaba.
+        b.Property(f => f.FeatureId).ValueGeneratedNever();
         b.Property(f => f.FeatureCode).HasMaxLength(80);
         b.Property(f => f.FeatureName).HasMaxLength(200);
         b.Property(f => f.FeatureValue).HasMaxLength(200);

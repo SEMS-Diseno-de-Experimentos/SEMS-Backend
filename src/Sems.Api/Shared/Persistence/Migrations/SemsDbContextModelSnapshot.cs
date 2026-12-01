@@ -1473,7 +1473,6 @@ namespace Sems.Api.Shared.Persistence.Migrations
             modelBuilder.Entity("Sems.Api.Modules.Subscriptions.Domain.Model.PlanFeature", b =>
                 {
                     b.Property<Guid>("FeatureId")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("CreatedAt")

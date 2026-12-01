@@ -94,6 +94,57 @@ public class SubscriptionPlan
     public void AddFeature(string? code, string? name, string? value) =>
         PlanFeatures.Add(PlanFeature.Create(PlanId, code, name, value));
 
+    /// <summary>
+    /// Pone el plan en los terminos del catalogo vigente. Devuelve si cambio algo.
+    /// </summary>
+    /// <remarks>
+    /// El precio de Stripe no forma parte del catalogo sino del entorno: se
+    /// conserva el que el plan ya tuviera, salvo que el catalogo traiga otro.
+    /// </remarks>
+    public bool ApplyCatalog(string? description, double price, string currency,
+        string billingPeriod, IReadOnlyList<(string Code, string Name, string Value)> features)
+    {
+        static bool EsStripe(string? code) =>
+            string.Equals(code, PlanFeature.StripePriceIdCode, StringComparison.OrdinalIgnoreCase);
+
+        var actuales = PlanFeatures.Where(f => !EsStripe(f.FeatureCode))
+            .Select(f => (f.FeatureCode ?? "", f.FeatureName ?? "", f.FeatureValue ?? ""))
+            .OrderBy(f => f.Item1).ToList();
+        var nuevas = features.Where(f => !EsStripe(f.Code))
+            .Select(f => (f.Code, f.Name, f.Value)).OrderBy(f => f.Code).ToList();
+        var stripeNuevo = features.FirstOrDefault(f => EsStripe(f.Code));
+        var stripeCambia = stripeNuevo.Code is not null && stripeNuevo.Value != StripePriceId();
+
+        var cambia = Description != description || Price != price || Currency != currency
+                     || BillingPeriod != billingPeriod || !Active || stripeCambia
+                     || !actuales.SequenceEqual(nuevas);
+        if (!cambia)
+        {
+            return false;
+        }
+
+        Description = description;
+        Price = price;
+        Currency = currency;
+        BillingPeriod = billingPeriod;
+        Active = true;
+        PlanFeatures.RemoveAll(f => !EsStripe(f.FeatureCode) || stripeCambia);
+        foreach (var (code, name, value) in features)
+        {
+            if (!EsStripe(code) || stripeCambia)
+            {
+                AddFeature(code, name, value);
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Saca el plan del catalogo. Quien ya lo tiene lo conserva; nadie nuevo puede
+    /// elegirlo.
+    /// </summary>
+    public void Retire() => Active = false;
+
     /// <summary>Identificador del precio en Stripe, si el plan esta enlazado.</summary>
     public string? StripePriceId() => PlanFeatures
         .FirstOrDefault(f => string.Equals(f.FeatureCode, PlanFeature.StripePriceIdCode,
