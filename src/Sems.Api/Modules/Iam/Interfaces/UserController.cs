@@ -31,11 +31,14 @@ public sealed class UserController : ControllerBase
 {
     private readonly IUserRepository _users;
     private readonly UserProfileService _profiles;
+    private readonly AccountRecoveryService _recovery;
 
-    public UserController(IUserRepository users, UserProfileService profiles)
+    public UserController(IUserRepository users, UserProfileService profiles,
+        AccountRecoveryService recovery)
     {
         _users = users;
         _profiles = profiles;
+        _recovery = recovery;
     }
 
     /// <summary>Returns the user who owns the token used to call.</summary>
@@ -56,6 +59,17 @@ public sealed class UserController : ControllerBase
         CancellationToken ct) =>
         UserResource.From(await _profiles.UpdateProfileAsync(User.CallerId(), request.FullName,
             request.Segment, ct));
+
+    /// <summary>Changes the caller's password and returns a fresh session.</summary>
+    /// <remarks>
+    /// Las demas sesiones abiertas se cierran; el cliente reemplaza sus tokens
+    /// por los que devuelve esta respuesta.
+    /// </remarks>
+    [HttpPut("me/password")]
+    public async Task<AuthResources.LoginResponse> ChangePassword(
+        [FromBody] AuthResources.ChangePasswordRequest request, CancellationToken ct) =>
+        AuthResources.LoginResponse.From(await _recovery.ChangePasswordAsync(User.CallerId(),
+            request.CurrentPassword, request.NewPassword, ct));
 
     /// <summary>Deletes the caller's own account.</summary>
     /// <remarks>
